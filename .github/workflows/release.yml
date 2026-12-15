@@ -5,6 +5,7 @@ name: Release
 on:
   push:
     tags: ['v*']
+  workflow_dispatch: # GitHub Actions 화면에서 "Run workflow"로 수동 실행
 
 permissions:
   contents: write
