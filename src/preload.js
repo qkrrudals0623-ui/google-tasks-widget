@@ -51,6 +51,15 @@ function applyTheme(t) {
 ipcRenderer.invoke('theme').then(applyTheme).catch(() => {});
 ipcRenderer.on('theme-changed', (_e, t) => applyTheme(t));
 
+// 투명도: 카드 배경 알파값(--card-alpha)만 바꿔서 글자는 선명하게 유지
+function applyOpacity(v) {
+  const set = () => document.documentElement.style.setProperty('--card-alpha', String(v));
+  if (document.documentElement) set();
+  else document.addEventListener('DOMContentLoaded', set, { once: true });
+}
+ipcRenderer.invoke('opacity').then(applyOpacity).catch(() => {});
+ipcRenderer.on('opacity-changed', (_e, v) => applyOpacity(v));
+
 // 급식 창 (src/renderer/meal.js) 전용 API
 contextBridge.exposeInMainWorld('meal', {
   settings: () => ipcRenderer.invoke('meal-settings'),

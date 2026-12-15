@@ -122,7 +122,6 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
-  win.setOpacity(settings.opacity);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.once('ready-to-show', () => win.show());
 
@@ -182,7 +181,6 @@ function openTimetable(conf) {
       nodeIntegration: false,
     },
   });
-  w.setOpacity(settings.opacity);
   w.loadFile(path.join(__dirname, 'renderer', 'timetable.html'), { query: { id: conf.id } });
   w.once('ready-to-show', () => w.showInactive());
   const remember = () => {
@@ -270,7 +268,6 @@ function createMealWindow() {
       nodeIntegration: false,
     },
   });
-  mealWin.setOpacity(settings.opacity);
   mealWin.loadFile(path.join(__dirname, 'renderer', 'meal.html'));
   mealWin.once('ready-to-show', () => mealWin.showInactive());
   const remember = () => {
@@ -365,9 +362,12 @@ function setPinned(on) {
   prefsChanged();
 }
 
+// 투명도 = 창 배경(카드)만 투명하게. 글자는 그대로 선명하게 유지.
+// (Windows에서 transparent 창에 BrowserWindow.setOpacity를 쓰면 투명해지지 않고 어두워지기만 함)
+const clampOpacity = (v) => Math.max(0.2, Math.min(1, Number(v) || 1));
 function setOpacity(v) {
-  settings.opacity = Math.max(0.5, Math.min(1, Number(v) || 1));
-  for (const w of allWindows()) w.setOpacity(settings.opacity);
+  settings.opacity = clampOpacity(v);
+  for (const w of allWindows()) w.webContents.send('opacity-changed', settings.opacity);
   saveSettings();
   prefsChanged();
 }
@@ -470,7 +470,7 @@ function buildTrayMenu() {
         checked: settings.alwaysOnTop,
         click: (item) => setPinned(item.checked),
       },
-      { label: '투명도', submenu: [1, 0.92, 0.8, 0.65, 0.5].map(opacityItem) },
+      { label: '투명도', submenu: [1, 0.9, 0.75, 0.6, 0.45, 0.3].map(opacityItem) },
       {
         label: 'Windows 시작 시 자동 실행',
         type: 'checkbox',
@@ -592,6 +592,7 @@ function registerIpc() {
 
   // 설정
   ipcMain.handle('theme', () => effectiveTheme());
+  ipcMain.handle('opacity', () => clampOpacity(settings.opacity));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,
     opacity: settings.opacity,

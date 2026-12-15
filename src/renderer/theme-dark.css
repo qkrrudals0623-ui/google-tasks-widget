@@ -2,7 +2,7 @@
 html[data-theme="dark"] body { color: #ececec; }
 html[data-theme="dark"] .muted { color: #9a9a9a; }
 html[data-theme="dark"] .card {
-  background: rgba(30, 30, 30, 0.95);
+  background: rgba(30, 30, 30, var(--card-alpha, 0.95));
   border-color: rgba(255, 255, 255, 0.09);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
 }
