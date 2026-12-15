@@ -339,6 +339,8 @@ window.gt.onUpdateReady(showUpdate);
 window.gt.updateState().then((r) => r.ok && showUpdate(r.data));
 
 $('btnRefresh').onclick = () => refreshAll();
+$('btnTimetable').onclick = () => window.gt.ttOpen();
+$('btnMeal').onclick = () => window.gt.mealToggle();
 $('btnHide').onclick = () => window.gt.hide();
 $('btnRecheck').onclick = () => init();
 

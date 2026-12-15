@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
 const api = require('./tasksApi');
+const comcigan = require('./comcigan');
+const neis = require('./neisApi');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -21,6 +23,16 @@ const defaults = {
   alwaysOnTop: false,
   opacity: 0.92,
   clearedAt: {}, // listId -> ISO time of last "모두 숨기기"
+  ttWindows: [], // 시간표 창: [{ id, bounds, mode: 'teacher'|'class', target }]
+  ttDataDir: null, // 컴시간 알리미 데이터 폴더 (null = 자동 검색)
+  meal: null, // 급식 창 설정 (mealDefaults 참고)
+};
+const mealDefaults = {
+  open: false,
+  bounds: null,
+  school: null, // { officeCode, schoolCode, name, kind, office }
+  apiKey: '',
+  showAllergy: false,
 };
 let settings = { ...defaults };
 function loadSettings() {
@@ -28,6 +40,25 @@ function loadSettings() {
     settings = { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
   } catch {
     settings = { ...defaults };
+  }
+  if (!settings.meal) settings.meal = importOldMealSettings();
+  settings.meal = { ...mealDefaults, ...settings.meal };
+}
+
+// 따로 쓰던 "급식 위젯"의 학교 설정을 처음 한 번 가져온다
+function importOldMealSettings() {
+  try {
+    const f = path.join(app.getPath('appData'), 'NEIS Meal Widget', 'settings.json');
+    const old = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return {
+      open: !!old.school,
+      bounds: old.bounds || null,
+      school: old.school || null,
+      apiKey: old.apiKey || '',
+      showAllergy: !!old.showAllergy,
+    };
+  } catch {
+    return { ...mealDefaults };
   }
 }
 let saveTimer = null;
@@ -88,6 +119,165 @@ function createWindow() {
   });
 }
 
+// ---------- timetable windows ----------
+const ttWins = new Map(); // id -> BrowserWindow
+
+function ttConf(id) {
+  return settings.ttWindows.find((w) => w.id === id);
+}
+
+function openTimetable(conf) {
+  if (!conf) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    const n = settings.ttWindows.length;
+    conf = {
+      id: Date.now().toString(36),
+      bounds: { width: 330, height: 300, x: wa.x + wa.width - 720 - n * 24, y: wa.y + 20 + n * 24 },
+      mode: null,
+      target: null,
+    };
+    settings.ttWindows.push(conf);
+    saveSettings();
+  }
+  if (!boundsVisible(conf.bounds)) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    conf.bounds = { ...conf.bounds, x: wa.x + 20, y: wa.y + 20 };
+  }
+  const w = new BrowserWindow({
+    ...conf.bounds,
+    minWidth: 220,
+    minHeight: 140,
+    frame: false,
+    transparent: true,
+    resizable: true,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  w.setOpacity(settings.opacity);
+  w.loadFile(path.join(__dirname, 'renderer', 'timetable.html'), { query: { id: conf.id } });
+  w.once('ready-to-show', () => w.showInactive());
+  const remember = () => {
+    const c = ttConf(conf.id);
+    if (c && !w.isMinimized()) {
+      c.bounds = w.getBounds();
+      saveSettings();
+    }
+  };
+  w.on('moved', remember);
+  w.on('resized', remember);
+  w.on('closed', () => ttWins.delete(conf.id));
+  ttWins.set(conf.id, w);
+  return w;
+}
+
+function closeTimetable(id) {
+  settings.ttWindows = settings.ttWindows.filter((w) => w.id !== id);
+  saveSettings();
+  ttWins.get(id)?.destroy();
+}
+
+// 알리미가 시간표를 새로 받으면 (파일 수정 시각 변경) 열린 시간표 창에 알린다
+let ttStamp = '';
+function watchTimetableFiles() {
+  setInterval(() => {
+    if (!ttWins.size) return;
+    let stamp = '';
+    try {
+      stamp = comcigan.dataFiles(settings.ttDataDir).map((f) => fs.statSync(f).mtimeMs).join('|');
+    } catch {}
+    if (stamp !== ttStamp) {
+      if (ttStamp) for (const w of ttWins.values()) w.webContents.send('tt-changed');
+      ttStamp = stamp;
+    }
+  }, 30 * 1000);
+}
+
+// ---------- meal window (NEIS 급식) ----------
+let mealWin = null;
+const mealAlive = () => mealWin && !mealWin.isDestroyed();
+
+function mealDefaultBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { width: 300, height: 420, x: wa.x + wa.width - 680, y: wa.y + 20 };
+}
+
+function createMealWindow() {
+  let b = settings.meal.bounds;
+  if (!b || !boundsVisible(b)) b = mealDefaultBounds();
+  mealWin = new BrowserWindow({
+    ...b,
+    minWidth: 220,
+    minHeight: 200,
+    frame: false,
+    transparent: true,
+    resizable: true,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  mealWin.setOpacity(settings.opacity);
+  mealWin.loadFile(path.join(__dirname, 'renderer', 'meal.html'));
+  mealWin.once('ready-to-show', () => mealWin.showInactive());
+  const remember = () => {
+    if (mealAlive() && !mealWin.isMinimized()) {
+      settings.meal.bounds = mealWin.getBounds();
+      saveSettings();
+    }
+  };
+  mealWin.on('moved', remember);
+  mealWin.on('resized', remember);
+  mealWin.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      hideMeal();
+    }
+  });
+  mealWin.on('closed', () => (mealWin = null));
+}
+
+function showMeal() {
+  if (!mealAlive()) createMealWindow();
+  else {
+    mealWin.show();
+    mealWin.focus();
+  }
+  settings.meal.open = true;
+  saveSettings();
+}
+
+function hideMeal() {
+  if (mealAlive()) mealWin.hide();
+  settings.meal.open = false;
+  saveSettings();
+}
+
+function toggleMeal() {
+  if (mealAlive() && mealWin.isVisible()) hideMeal();
+  else showMeal();
+}
+
+function sendToMeal(channel, ...args) {
+  if (!mealAlive()) return;
+  const wc = mealWin.webContents;
+  if (wc.isLoading()) wc.once('did-finish-load', () => setTimeout(() => wc.send(channel, ...args), 300));
+  else wc.send(channel, ...args);
+}
+
+const mealSettingsView = () => ({ ...settings.meal, alwaysOnTop: settings.alwaysOnTop });
+
+const allWindows = () => [win, mealWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
+
 function toggleWindow() {
   if (!win) return;
   if (win.isVisible()) win.hide();
@@ -121,9 +311,11 @@ function makeTrayIcon() {
 
 function setPinned(on) {
   settings.alwaysOnTop = !!on;
-  win?.setAlwaysOnTop(settings.alwaysOnTop);
+  for (const w of allWindows()) {
+    w.setAlwaysOnTop(settings.alwaysOnTop);
+    w.webContents.send('pin-changed', settings.alwaysOnTop);
+  }
   saveSettings();
-  win?.webContents.send('pin-changed', settings.alwaysOnTop);
   if (tray) buildTrayMenu();
 }
 
@@ -171,7 +363,7 @@ function buildTrayMenu() {
     checked: Math.abs(settings.opacity - v) < 0.01,
     click: () => {
       settings.opacity = v;
-      win.setOpacity(v);
+      for (const w of allWindows()) w.setOpacity(v);
       saveSettings();
     },
   });
@@ -181,7 +373,23 @@ function buildTrayMenu() {
         ? [{ label: `🔄 업데이트 설치 후 재시작 (v${updateReady})`, click: installUpdate }, { type: 'separator' }]
         : []),
       { label: '위젯 보이기/숨기기', click: toggleWindow },
-      { label: '새로고침', click: () => win?.webContents.send('refresh') },
+      {
+        label: '새로고침',
+        click: () => {
+          win?.webContents.send('refresh');
+          sendToMeal('meal-refresh');
+        },
+      },
+      { type: 'separator' },
+      { label: '📅 시간표 창 추가', click: () => openTimetable() },
+      { label: '🍱 급식 창 보이기/숨기기', click: toggleMeal },
+      {
+        label: settings.meal.school ? `🍱 급식 학교 변경 (${settings.meal.school.name})` : '🍱 급식 학교 선택',
+        click: () => {
+          showMeal();
+          sendToMeal('meal-change-school');
+        },
+      },
       { type: 'separator' },
       {
         label: '항상 위에 표시',
@@ -240,7 +448,10 @@ const wrap = (fn) => async (_e, ...args) => {
   try {
     return { ok: true, data: await fn(...args) };
   } catch (e) {
-    return { ok: false, error: String(e.message || e) };
+    const msg = e.name === 'TimeoutError' || /fetch failed|net::ERR_/.test(e.message)
+      ? '인터넷 연결을 확인해 주세요'
+      : String(e.message || e);
+    return { ok: false, error: msg };
   }
 };
 
@@ -273,6 +484,39 @@ function registerIpc() {
   ipcMain.handle('set-pinned', wrap(async (on) => setPinned(on)));
   ipcMain.handle('install-update', wrap(async () => installUpdate()));
   ipcMain.handle('update-state', wrap(async () => updateReady));
+
+  // 시간표
+  ipcMain.handle('tt-open', wrap(async () => { openTimetable(); }));
+  ipcMain.handle('tt-conf', wrap(async (id) => ttConf(id) || null));
+  ipcMain.handle('tt-set', wrap(async (id, patch) => {
+    const c = ttConf(id);
+    if (c) {
+      Object.assign(c, { mode: patch.mode, target: patch.target });
+      saveSettings();
+    }
+  }));
+  ipcMain.handle('tt-options', wrap(async () => comcigan.options(settings.ttDataDir)));
+  ipcMain.handle('tt-get', wrap(async (sel, weekIndex) => comcigan.timetable(sel, weekIndex, settings.ttDataDir)));
+  ipcMain.on('tt-close', (_e, id) => closeTimetable(id));
+  ipcMain.handle('pinned', wrap(async () => settings.alwaysOnTop));
+
+  // 급식
+  ipcMain.handle('meal-toggle', wrap(async () => toggleMeal()));
+  ipcMain.handle('meal-settings', wrap(async () => mealSettingsView()));
+  ipcMain.handle('meal-set-setting', wrap(async (key, value) => {
+    if (['school', 'showAllergy', 'apiKey'].includes(key)) {
+      settings.meal[key] = value;
+      saveSettings();
+      if (key === 'school') buildTrayMenu();
+    }
+  }));
+  ipcMain.handle('meal-search-school', wrap((name) => neis.searchSchool(name, settings.meal.apiKey)));
+  ipcMain.handle('meal-meals', wrap((date) => {
+    const s = settings.meal.school;
+    if (!s) throw new Error('학교를 먼저 선택해 주세요');
+    return neis.getMeals(s.officeCode, s.schoolCode, date, settings.meal.apiKey);
+  }));
+  ipcMain.on('meal-hide', () => hideMeal());
 }
 
 // ---------- app ----------
@@ -286,6 +530,9 @@ app.whenReady().then(() => {
   loadSettings();
   registerIpc();
   createWindow();
+  for (const c of settings.ttWindows) openTimetable(c);
+  if (settings.meal.open) createMealWindow();
+  watchTimetableFiles();
   createTray();
   setupAutoUpdate();
 });

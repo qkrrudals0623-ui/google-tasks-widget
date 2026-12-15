@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>시간표</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="timetable.css" />
+</head>
+<body>
+  <div class="card">
+    <header class="titlebar">
+      <select id="who" title="교사 / 학급 선택"></select>
+      <div class="actions">
+        <button id="prevWeek" class="icon" title="이전 주">‹</button>
+        <button id="weekLabel" class="week" title="이번 주로"></button>
+        <button id="nextWeek" class="icon" title="다음 주">›</button>
+        <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
+        <button id="btnClose" class="icon" title="이 시간표 창 닫기">✕</button>
+      </div>
+    </header>
+    <div id="body" class="tt-body">
+      <table id="grid" class="tt"></table>
+      <div id="msg" class="muted center hidden"></div>
+    </div>
+  </div>
+  <script src="timetable.js"></script>
+</body>
+</html>

@@ -18,4 +18,31 @@ contextBridge.exposeInMainWorld('gt', {
   onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
   onRefresh: (cb) => ipcRenderer.on('refresh', cb),
   onAuthChanged: (cb) => ipcRenderer.on('auth-changed', cb),
+
+  // 시간표
+  ttOpen: () => ipcRenderer.invoke('tt-open'),
+  ttConf: (id) => ipcRenderer.invoke('tt-conf', id),
+  ttSet: (id, patch) => ipcRenderer.invoke('tt-set', id, patch),
+  ttOptions: () => ipcRenderer.invoke('tt-options'),
+  ttGet: (sel, weekIndex) => ipcRenderer.invoke('tt-get', sel, weekIndex),
+  ttClose: (id) => ipcRenderer.send('tt-close', id),
+  pinned: () => ipcRenderer.invoke('pinned'),
+  onTtChanged: (cb) => ipcRenderer.on('tt-changed', cb),
+
+  // 급식
+  mealToggle: () => ipcRenderer.invoke('meal-toggle'),
+});
+
+// 급식 창 (src/renderer/meal.js) 전용 API
+contextBridge.exposeInMainWorld('meal', {
+  settings: () => ipcRenderer.invoke('meal-settings'),
+  setSetting: (k, v) => ipcRenderer.invoke('meal-set-setting', k, v),
+  searchSchool: (name) => ipcRenderer.invoke('meal-search-school', name),
+  meals: (date) => ipcRenderer.invoke('meal-meals', date),
+  hide: () => ipcRenderer.send('meal-hide'),
+  setPinned: (on) => ipcRenderer.invoke('set-pinned', on),
+  onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
+  onRefresh: (cb) => ipcRenderer.on('meal-refresh', cb),
+  onChangeSchool: (cb) => ipcRenderer.on('meal-change-school', cb),
+  onSettingsChanged: (cb) => ipcRenderer.on('meal-settings-changed', (_e, s) => cb(s)),
 });
