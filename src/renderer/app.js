@@ -364,6 +364,8 @@ async function renderSettings() {
   $('opacityVal').textContent = Math.round(p.opacity * 100) + '%';
   for (const b of $('themeSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.theme === p.theme);
   $('appVersion').textContent = 'v' + p.version;
+  const u = await window.gt.updateStatus();
+  if (u.ok) renderUpdate(u.data);
 }
 
 function openSettings() {
@@ -397,6 +399,36 @@ $('themeSeg').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.theme;
   if (t) window.gt.setTheme(t);
 };
+// 업데이트 확인
+let updState = { state: 'idle' };
+function renderUpdate(s) {
+  updState = s || { state: 'idle' };
+  const v = $('appVersion').textContent || '';
+  const btn = $('btnCheckUpdate');
+  const text = {
+    dev: '개발용 실행 중 (설치 버전에서만 업데이트)',
+    idle: `현재 ${v}`,
+    checking: '확인 중…',
+    latest: `최신 버전입니다 (${v})`,
+    downloading: `새 버전 v${updState.version || ''} 받는 중… ${updState.percent || 0}%`,
+    ready: `새 버전 v${updState.version} 준비 완료`,
+    error: '확인 실패 (인터넷 연결 확인)',
+  }[updState.state] || '';
+  $('updStatus').textContent = text;
+  if (updState.state === 'error' && updState.message) $('updStatus').title = updState.message;
+  btn.textContent = updState.state === 'ready' ? '지금 업데이트' : '업데이트 확인';
+  btn.disabled = ['dev', 'checking', 'downloading'].includes(updState.state);
+  btn.classList.toggle('hidden', updState.state === 'dev');
+  if (updState.state === 'ready') showUpdate(updState.version);
+}
+$('btnCheckUpdate').onclick = async () => {
+  if (updState.state === 'ready') return window.gt.installUpdate();
+  renderUpdate({ state: 'checking' });
+  const r = await window.gt.checkUpdate();
+  if (r.ok) renderUpdate(r.data);
+};
+window.gt.onUpdateStatus(renderUpdate);
+
 window.gt.onPrefsChanged(() => currentView === 'viewSettings' && renderSettings());
 window.gt.onOpenSettings(openSettings);
 $('btnHide').onclick = () => window.gt.hide();

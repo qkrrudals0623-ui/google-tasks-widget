@@ -391,15 +391,41 @@ function setupAutoUpdate() {
   }
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => !updateReady && setUpdateStatus({ state: 'checking' }));
+  autoUpdater.on('update-not-available', () => !updateReady && setUpdateStatus({ state: 'latest' }));
+  autoUpdater.on('update-available', (info) => setUpdateStatus({ state: 'downloading', version: info.version, percent: 0 }));
+  autoUpdater.on('download-progress', (p) =>
+    setUpdateStatus({ ...updateStatus, state: 'downloading', percent: Math.round(p.percent || 0) })
+  );
   autoUpdater.on('update-downloaded', (info) => {
     updateReady = info.version;
+    setUpdateStatus({ state: 'ready', version: info.version });
     buildTrayMenu();
     win?.webContents.send('update-ready', info.version);
   });
-  autoUpdater.on('error', () => {}); // offline etc. — try again later
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  setTimeout(check, 10 * 1000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+  autoUpdater.on('error', (e) => {
+    // offline etc. — try again later
+    if (!updateReady) setUpdateStatus({ state: 'error', message: String(e?.message || e).split('\n')[0] });
+  });
+  setTimeout(checkForUpdates, 10 * 1000);
+  setInterval(checkForUpdates, 6 * 60 * 60 * 1000);
+}
+
+let updateStatus = { state: 'idle' }; // dev | idle | checking | latest | downloading | ready | error
+function setUpdateStatus(s) {
+  updateStatus = s;
+  win?.webContents.send('update-status', s);
+}
+
+async function checkForUpdates() {
+  if (!app.isPackaged || !autoUpdater) return { state: 'dev' };
+  if (updateReady || updateStatus.state === 'downloading') return updateStatus;
+  try {
+    await autoUpdater.checkForUpdates();
+  } catch (e) {
+    setUpdateStatus({ state: 'error', message: String(e?.message || e).split('\n')[0] });
+  }
+  return updateStatus;
 }
 
 function installUpdate() {
@@ -556,6 +582,8 @@ function registerIpc() {
   ipcMain.handle('set-pinned', wrap(async (on) => setPinned(on)));
   ipcMain.handle('install-update', wrap(async () => installUpdate()));
   ipcMain.handle('update-state', wrap(async () => updateReady));
+  ipcMain.handle('check-update', wrap(async () => checkForUpdates()));
+  ipcMain.handle('update-status', wrap(async () => (app.isPackaged ? updateStatus : { state: 'dev' })));
 
   // 시간표
   ipcMain.handle('tt-open', wrap(async () => addTimetable()));
