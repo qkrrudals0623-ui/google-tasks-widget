@@ -1,7 +1,7 @@
 {
   "name": "google-tasks-widget",
   "productName": "Google Tasks Widget",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Google Tasks desktop widget for Windows",
   "main": "src/main.js",
   "private": true,
