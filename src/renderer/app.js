@@ -10,9 +10,21 @@ const state = {
   busy: false,
 };
 
+let currentView = null;
+let viewBeforeSettings = null;
 function showView(name) {
-  for (const v of ['viewSetup', 'viewLogin', 'viewTasks']) $(v).classList.toggle('hidden', v !== name);
+  // 설정 화면을 보고 있는 동안 다른 화면 전환은 기억만 해 두었다가 닫을 때 적용
+  if (currentView === 'viewSettings' && name !== 'viewSettings') {
+    viewBeforeSettings = name;
+    return;
+  }
+  currentView = name;
+  for (const v of ['viewSetup', 'viewLogin', 'viewTasks', 'viewSettings'])
+    $(v).classList.toggle('hidden', v !== name);
   $('listSelect').classList.toggle('hidden', name !== 'viewTasks');
+  $('settingsTitle').classList.toggle('hidden', name !== 'viewSettings');
+  $('btnSettings').classList.toggle('on', name === 'viewSettings');
+  $('btnCompleted').classList.toggle('hidden', name !== 'viewTasks');
 }
 
 let statusTimer;
@@ -339,8 +351,54 @@ window.gt.onUpdateReady(showUpdate);
 window.gt.updateState().then((r) => r.ok && showUpdate(r.data));
 
 $('btnRefresh').onclick = () => refreshAll();
-$('btnTimetable').onclick = () => window.gt.ttOpen();
-$('btnMeal').onclick = () => window.gt.mealToggle();
+// ---------- settings ----------
+async function renderSettings() {
+  const r = await window.gt.prefs();
+  if (!r.ok) return;
+  const p = r.data;
+  $('optMeal').checked = p.mealOn;
+  $('optTimetable').checked = p.ttOn;
+  $('optPin').checked = p.alwaysOnTop;
+  $('optAutoStart').checked = p.autoStart;
+  $('optOpacity').value = Math.round(p.opacity * 100);
+  $('opacityVal').textContent = Math.round(p.opacity * 100) + '%';
+  for (const b of $('themeSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.theme === p.theme);
+  $('appVersion').textContent = 'v' + p.version;
+}
+
+function openSettings() {
+  if (currentView === 'viewSettings') return;
+  viewBeforeSettings = currentView;
+  showView('viewSettings');
+  renderSettings();
+}
+function closeSettings() {
+  if (currentView !== 'viewSettings') return;
+  currentView = null;
+  showView(viewBeforeSettings || 'viewTasks');
+  if (viewBeforeSettings === 'viewTasks') refreshAll(true);
+}
+
+$('btnSettings').onclick = () => (currentView === 'viewSettings' ? closeSettings() : openSettings());
+$('btnCloseSettings').onclick = closeSettings;
+$('optMeal').onchange = (e) => window.gt.setWidget('meal', e.target.checked);
+$('optTimetable').onchange = (e) => window.gt.setWidget('timetable', e.target.checked);
+$('btnAddTimetable').onclick = (e) => {
+  e.preventDefault();
+  window.gt.setWidget('timetable-add');
+};
+$('optPin').onchange = (e) => window.gt.setPinned(e.target.checked);
+$('optAutoStart').onchange = (e) => window.gt.setAutoStart(e.target.checked);
+$('optOpacity').oninput = (e) => {
+  $('opacityVal').textContent = e.target.value + '%';
+  window.gt.setOpacity(Number(e.target.value) / 100);
+};
+$('themeSeg').onclick = (e) => {
+  const t = e.target.closest('button')?.dataset.theme;
+  if (t) window.gt.setTheme(t);
+};
+window.gt.onPrefsChanged(() => currentView === 'viewSettings' && renderSettings());
+window.gt.onOpenSettings(openSettings);
 $('btnHide').onclick = () => window.gt.hide();
 $('btnRecheck').onclick = () => init();
 

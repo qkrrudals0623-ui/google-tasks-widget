@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, nativeTheme, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
@@ -26,6 +26,8 @@ const defaults = {
   ttWindows: [], // 시간표 창: [{ id, bounds, mode: 'teacher'|'class', target }]
   ttDataDir: null, // 컴시간 알리미 데이터 폴더 (null = 자동 검색)
   meal: null, // 급식 창 설정 (mealDefaults 참고)
+  ttEnabled: true, // 설정 > 위젯 관리 > 시간표
+  theme: 'system', // 'system' | 'light' | 'dark'
 };
 const mealDefaults = {
   open: false,
@@ -75,6 +77,26 @@ function boundsVisible(b) {
   );
 }
 
+// ---------- icon / theme ----------
+const appIcon = () => nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+
+function effectiveTheme() {
+  if (settings.theme === 'light' || settings.theme === 'dark') return settings.theme;
+  return nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+}
+
+function broadcastTheme() {
+  nativeTheme.themeSource = settings.theme; // 날짜 선택기 등 기본 컨트롤 색
+  const t = effectiveTheme();
+  for (const w of allWindows()) w.webContents.send('theme-changed', t);
+}
+
+// 설정 화면 / 트레이 메뉴 갱신
+function prefsChanged() {
+  win?.webContents.send('prefs-changed');
+  if (tray) buildTrayMenu();
+}
+
 // ---------- window ----------
 function createWindow() {
   const wa = screen.getPrimaryDisplay().workArea;
@@ -93,6 +115,7 @@ function createWindow() {
     skipTaskbar: true,
     alwaysOnTop: settings.alwaysOnTop,
     show: false,
+    icon: appIcon(),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -180,6 +203,27 @@ function closeTimetable(id) {
   settings.ttWindows = settings.ttWindows.filter((w) => w.id !== id);
   saveSettings();
   ttWins.get(id)?.destroy();
+  prefsChanged();
+}
+
+const ttOn = () => settings.ttEnabled && settings.ttWindows.length > 0;
+
+function addTimetable() {
+  settings.ttEnabled = true;
+  openTimetable();
+  prefsChanged();
+}
+
+function setTimetableEnabled(on) {
+  settings.ttEnabled = !!on;
+  if (on) {
+    if (!settings.ttWindows.length) openTimetable();
+    else for (const c of settings.ttWindows) if (!ttWins.has(c.id)) openTimetable(c);
+  } else {
+    for (const w of ttWins.values()) w.destroy(); // 창 설정(선택한 교사/학급, 위치)은 남겨 둠
+  }
+  saveSettings();
+  prefsChanged();
 }
 
 // 알리미가 시간표를 새로 받으면 (파일 수정 시각 변경) 열린 시간표 창에 알린다
@@ -254,12 +298,14 @@ function showMeal() {
   }
   settings.meal.open = true;
   saveSettings();
+  prefsChanged();
 }
 
 function hideMeal() {
   if (mealAlive()) mealWin.hide();
   settings.meal.open = false;
   saveSettings();
+  prefsChanged();
 }
 
 function toggleMeal() {
@@ -316,7 +362,20 @@ function setPinned(on) {
     w.webContents.send('pin-changed', settings.alwaysOnTop);
   }
   saveSettings();
-  if (tray) buildTrayMenu();
+  prefsChanged();
+}
+
+function setOpacity(v) {
+  settings.opacity = Math.max(0.5, Math.min(1, Number(v) || 1));
+  for (const w of allWindows()) w.setOpacity(settings.opacity);
+  saveSettings();
+  prefsChanged();
+}
+
+function openSettings() {
+  win?.show();
+  win?.focus();
+  win?.webContents.send('open-settings');
 }
 
 // ---------- auto update (installer build only) ----------
@@ -355,17 +414,19 @@ function loginItemOpts() {
     : { path: process.execPath, args: [path.resolve(app.getAppPath())] };
 }
 
+const isAutoStart = () => app.getLoginItemSettings(loginItemOpts()).openAtLogin;
+function setAutoStart(on) {
+  app.setLoginItemSettings({ openAtLogin: !!on, ...loginItemOpts() });
+  prefsChanged();
+}
+
 function buildTrayMenu() {
-  const autoStart = app.getLoginItemSettings(loginItemOpts()).openAtLogin;
+  const autoStart = isAutoStart();
   const opacityItem = (v) => ({
     label: `${Math.round(v * 100)}%`,
     type: 'radio',
     checked: Math.abs(settings.opacity - v) < 0.01,
-    click: () => {
-      settings.opacity = v;
-      for (const w of allWindows()) w.setOpacity(v);
-      saveSettings();
-    },
+    click: () => setOpacity(v),
   });
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -380,9 +441,21 @@ function buildTrayMenu() {
           sendToMeal('meal-refresh');
         },
       },
+      { label: '⚙ 설정', click: openSettings },
       { type: 'separator' },
-      { label: '📅 시간표 창 추가', click: () => openTimetable() },
-      { label: '🍱 급식 창 보이기/숨기기', click: toggleMeal },
+      {
+        label: '🍱 급식',
+        type: 'checkbox',
+        checked: settings.meal.open,
+        click: (item) => (item.checked ? showMeal() : hideMeal()),
+      },
+      {
+        label: '📅 시간표',
+        type: 'checkbox',
+        checked: ttOn(),
+        click: (item) => setTimetableEnabled(item.checked),
+      },
+      { label: '📅 시간표 창 추가', click: addTimetable },
       {
         label: settings.meal.school ? `🍱 급식 학교 변경 (${settings.meal.school.name})` : '🍱 급식 학교 선택',
         click: () => {
@@ -402,9 +475,7 @@ function buildTrayMenu() {
         label: 'Windows 시작 시 자동 실행',
         type: 'checkbox',
         checked: autoStart,
-        click: (item) => {
-          app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItemOpts() });
-        },
+        click: (item) => setAutoStart(item.checked),
       },
       {
         label: '위치 초기화',
@@ -437,7 +508,8 @@ function buildTrayMenu() {
 }
 
 function createTray() {
-  tray = new Tray(makeTrayIcon());
+  const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
+  tray = new Tray(img.isEmpty() ? makeTrayIcon() : img);
   tray.setToolTip('Google Tasks 위젯');
   tray.on('click', toggleWindow);
   buildTrayMenu();
@@ -486,7 +558,7 @@ function registerIpc() {
   ipcMain.handle('update-state', wrap(async () => updateReady));
 
   // 시간표
-  ipcMain.handle('tt-open', wrap(async () => { openTimetable(); }));
+  ipcMain.handle('tt-open', wrap(async () => addTimetable()));
   ipcMain.handle('tt-conf', wrap(async (id) => ttConf(id) || null));
   ipcMain.handle('tt-set', wrap(async (id, patch) => {
     const c = ttConf(id);
@@ -517,6 +589,32 @@ function registerIpc() {
     return neis.getMeals(s.officeCode, s.schoolCode, date, settings.meal.apiKey);
   }));
   ipcMain.on('meal-hide', () => hideMeal());
+
+  // 설정
+  ipcMain.handle('theme', () => effectiveTheme());
+  ipcMain.handle('prefs', wrap(async () => ({
+    theme: settings.theme,
+    opacity: settings.opacity,
+    alwaysOnTop: settings.alwaysOnTop,
+    autoStart: isAutoStart(),
+    mealOn: settings.meal.open,
+    ttOn: ttOn(),
+    version: app.getVersion(),
+  })));
+  ipcMain.handle('set-widget', wrap(async (name, on) => {
+    if (name === 'meal') on ? showMeal() : hideMeal();
+    if (name === 'timetable') setTimetableEnabled(on);
+    if (name === 'timetable-add') addTimetable();
+  }));
+  ipcMain.handle('set-theme', wrap(async (t) => {
+    if (!['system', 'light', 'dark'].includes(t)) return;
+    settings.theme = t;
+    saveSettings();
+    broadcastTheme();
+    prefsChanged();
+  }));
+  ipcMain.handle('set-opacity', wrap(async (v) => setOpacity(v)));
+  ipcMain.handle('set-autostart', wrap(async (on) => setAutoStart(on)));
 }
 
 // ---------- app ----------
@@ -529,8 +627,10 @@ app.whenReady().then(() => {
   app.setAppUserModelId('GoogleTasksWidget');
   loadSettings();
   registerIpc();
+  nativeTheme.themeSource = settings.theme;
+  nativeTheme.on('updated', () => settings.theme === 'system' && broadcastTheme());
   createWindow();
-  for (const c of settings.ttWindows) openTimetable(c);
+  if (settings.ttEnabled) for (const c of settings.ttWindows) openTimetable(c);
   if (settings.meal.open) createMealWindow();
   watchTimetableFiles();
   createTray();

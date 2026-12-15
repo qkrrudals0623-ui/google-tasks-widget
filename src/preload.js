@@ -31,7 +31,25 @@ contextBridge.exposeInMainWorld('gt', {
 
   // 급식
   mealToggle: () => ipcRenderer.invoke('meal-toggle'),
+
+  // 설정
+  prefs: () => ipcRenderer.invoke('prefs'),
+  setWidget: (name, on) => ipcRenderer.invoke('set-widget', name, on),
+  setTheme: (t) => ipcRenderer.invoke('set-theme', t),
+  setOpacity: (v) => ipcRenderer.invoke('set-opacity', v),
+  setAutoStart: (on) => ipcRenderer.invoke('set-autostart', on),
+  onPrefsChanged: (cb) => ipcRenderer.on('prefs-changed', cb),
+  onOpenSettings: (cb) => ipcRenderer.on('open-settings', cb),
 });
+
+// 테마: 모든 창에서 <html data-theme="dark|light"> 자동 적용
+function applyTheme(t) {
+  const set = () => (document.documentElement.dataset.theme = t);
+  if (document.documentElement) set();
+  else document.addEventListener('DOMContentLoaded', set, { once: true });
+}
+ipcRenderer.invoke('theme').then(applyTheme).catch(() => {});
+ipcRenderer.on('theme-changed', (_e, t) => applyTheme(t));
 
 // 급식 창 (src/renderer/meal.js) 전용 API
 contextBridge.exposeInMainWorld('meal', {

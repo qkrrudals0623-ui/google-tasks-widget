@@ -137,6 +137,32 @@ button.link {
   color: #9aa0a6; font-size: 12px;
 }
 
+/* 설정 */
+#settingsTitle { flex: 1; font-size: 14px; font-weight: 700; color: #fff; }
+.set-group { margin-bottom: 14px; }
+.set-head {
+  font-size: 11px; font-weight: 700; color: #8ab4f8;
+  margin: 2px 0 6px; letter-spacing: 0.5px;
+}
+.set-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 6px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.04); margin-bottom: 4px;
+}
+.set-row:hover { background: rgba(255, 255, 255, 0.08); }
+.set-row input[type="checkbox"] { accent-color: #8ab4f8; width: 15px; height: 15px; margin: 0; cursor: pointer; }
+.set-row .right { margin-left: auto; }
+.set-row input[type="range"] { width: 110px; accent-color: #8ab4f8; }
+.seg { display: flex; gap: 4px; }
+.seg button {
+  flex: 1; padding: 7px 0; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05); color: #bdc1c6;
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px; font-size: 12px;
+}
+.seg button.on { background: rgba(138, 180, 248, 0.18); border-color: #8ab4f8; color: #fff; }
+.set-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.set-foot .primary { padding: 6px 18px; }
+
 footer {
   padding: 4px 12px 6px; min-height: 22px;
   display: flex; justify-content: space-between; align-items: center; gap: 6px;

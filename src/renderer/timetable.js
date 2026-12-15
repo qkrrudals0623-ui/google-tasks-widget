@@ -29,7 +29,8 @@ function render(tt) {
   head.append(el('th', 'p'));
   tt.days.forEach((d, i) => {
     const [, m, dd] = d.date.split('-').map(Number);
-    const th = el('th', d.date === today ? 'today' : '', `${DAYS[i]} ${m}/${dd}`);
+    const th = el('th', d.date === today ? 'today' : '', DAYS[i]);
+    th.title = `${m}/${dd}`;
     head.append(th);
   });
   const rows = [head];

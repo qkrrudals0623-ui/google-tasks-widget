@@ -1,0 +1,93 @@
+/* 라이트 테마: <html data-theme="light">일 때 다크 기본 스타일을 덮어쓴다 (모든 창 공통) */
+html[data-theme="light"] body { color: #202124; }
+html[data-theme="light"] .muted { color: #5f6368; }
+html[data-theme="light"] .card {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+}
+html[data-theme="light"] .titlebar { background: rgba(26, 115, 232, 0.1); }
+html[data-theme="light"] #listSelect,
+html[data-theme="light"] #settingsTitle,
+html[data-theme="light"] #who,
+html[data-theme="light"] .school { color: #202124; }
+html[data-theme="light"] #listSelect option,
+html[data-theme="light"] #who option,
+html[data-theme="light"] #who optgroup { background: #fff; color: #202124; }
+html[data-theme="light"] button.icon { color: #5f6368; }
+html[data-theme="light"] button.icon:hover { background: rgba(0, 0, 0, 0.07); color: #202124; }
+html[data-theme="light"] button.icon.on { color: #1a73e8; }
+html[data-theme="light"] #btnPin.on { background: rgba(26, 115, 232, 0.14); }
+html[data-theme="light"] button.link { color: #1a73e8; }
+
+/* 할 일 */
+html[data-theme="light"] .add input,
+html[data-theme="light"] .search input {
+  background: #f1f3f4; border-color: rgba(0, 0, 0, 0.1); color: #202124;
+}
+html[data-theme="light"] .add input:focus { border-color: #1a73e8; }
+html[data-theme="light"] #addDue { color-scheme: light; }
+html[data-theme="light"] .task:hover,
+html[data-theme="light"] .task.open { background: rgba(0, 0, 0, 0.045); }
+html[data-theme="light"] .check { border-color: #80868b; }
+html[data-theme="light"] .check:hover { border-color: #1a73e8; color: #1a73e8; }
+html[data-theme="light"] .done .check { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+html[data-theme="light"] .done .title,
+html[data-theme="light"] .notes,
+html[data-theme="light"] .meta { color: #5f6368; }
+html[data-theme="light"] .task.open .notes { color: #3c4043; }
+html[data-theme="light"] .meta { border-top-color: rgba(0, 0, 0, 0.12); }
+html[data-theme="light"] .title-edit { background: #fff; color: #202124; border-color: #1a73e8; }
+html[data-theme="light"] .due { border-color: rgba(0, 0, 0, 0.18); color: #3c4043; }
+html[data-theme="light"] .due.today { color: #1a73e8; border-color: #1a73e8; }
+html[data-theme="light"] .due.overdue { color: #d93025; border-color: #d93025; }
+html[data-theme="light"] .del { color: #80868b; }
+html[data-theme="light"] .del:hover { color: #d93025; }
+html[data-theme="light"] .completed-head { border-top-color: rgba(0, 0, 0, 0.1); color: #5f6368; }
+html[data-theme="light"] #credPaths { color: #3c4043; }
+
+/* 설정 */
+html[data-theme="light"] .set-head { color: #1a73e8; }
+html[data-theme="light"] .set-row { background: rgba(0, 0, 0, 0.035); }
+html[data-theme="light"] .set-row:hover { background: rgba(0, 0, 0, 0.07); }
+html[data-theme="light"] .set-row input { accent-color: #1a73e8; }
+html[data-theme="light"] .seg button { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.1); color: #3c4043; }
+html[data-theme="light"] .seg button.on { background: rgba(26, 115, 232, 0.12); border-color: #1a73e8; color: #1a73e8; }
+
+/* 시간표 */
+html[data-theme="light"] .tt th,
+html[data-theme="light"] .tt td.p { color: #5f6368; }
+html[data-theme="light"] .tt th.today { color: #1a73e8; }
+html[data-theme="light"] .tt td.c { background: rgba(0, 0, 0, 0.045); }
+html[data-theme="light"] .tt td.c.today { background: rgba(26, 115, 232, 0.13); }
+html[data-theme="light"] .tt td.c.empty { background: rgba(0, 0, 0, 0.02); }
+html[data-theme="light"] .tt .s { color: #202124; }
+html[data-theme="light"] .tt .t { color: #5f6368; }
+html[data-theme="light"] .tt td.off-label { color: #d93025; }
+html[data-theme="light"] button.week { color: #5f6368; }
+html[data-theme="light"] button.week:hover { color: #202124; }
+html[data-theme="light"] button.week.other { color: #e37400; }
+
+/* 급식 (주황 강조색 유지) */
+html[data-theme="light"] .titlebar:has(.school) { background: rgba(242, 132, 36, 0.14); }
+html[data-theme="light"] .school:hover { background: rgba(0, 0, 0, 0.06); }
+html[data-theme="light"] .school-item:hover { background: rgba(0, 0, 0, 0.05); }
+html[data-theme="light"] .date { color: #202124; }
+html[data-theme="light"] .date:hover { background: rgba(0, 0, 0, 0.05); }
+html[data-theme="light"] .date.today { color: #e8710a; }
+html[data-theme="light"] .date.weekend { color: #d93025; }
+html[data-theme="light"] .tab { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.1); color: #3c4043; }
+html[data-theme="light"] .tab.on,
+html[data-theme="light"] .tab.single { background: rgba(242, 132, 36, 0.14); border-color: #e8710a; color: #b35400; }
+html[data-theme="light"] .dish { border-bottom-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] .dish::before { color: #e8710a; }
+html[data-theme="light"] .allergy { color: #80868b; }
+html[data-theme="light"] .info,
+html[data-theme="light"] .details { color: #3c4043; }
+html[data-theme="light"] .details { border-top-color: rgba(0, 0, 0, 0.1); }
+html[data-theme="light"] .details-head { color: #202124; }
+html[data-theme="light"] body:has(.school) button.link { color: #e8710a; }
+html[data-theme="light"] body:has(.school) button.icon.on { color: #e8710a; background: rgba(242, 132, 36, 0.14); }
+html[data-theme="light"] body:has(.school) #btnPin.on { background: rgba(242, 132, 36, 0.18); }
+
+html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.18); }
