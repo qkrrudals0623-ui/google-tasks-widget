@@ -3,15 +3,23 @@ const { getAccessToken } = require('./auth');
 
 const BASE = 'https://tasks.googleapis.com/tasks/v1';
 
+// Chromium 네트워크(Windows 프록시·인증서, 네트워크 변경 감지)를 쓰고, 응답이 없으면 20초 후 포기
+let fetchImpl = globalThis.fetch;
+try {
+  const { net } = require('electron');
+  if (net?.fetch) fetchImpl = net.fetch.bind(net);
+} catch {}
+
 async function call(method, path, body) {
   const token = await getAccessToken();
-  const res = await fetch(BASE + path, {
+  const res = await fetchImpl(BASE + path, {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
   });
   if (res.status === 204) return null;
   const json = await res.json().catch(() => null);

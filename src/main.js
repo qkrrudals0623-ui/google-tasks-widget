@@ -1131,6 +1131,7 @@ app.whenReady().then(() => {
   const { powerMonitor } = require('electron');
   powerMonitor.on('shutdown', saveSettingsNow);
   powerMonitor.on('suspend', saveSettingsNow);
+  powerMonitor.on('resume', () => setTimeout(() => win?.webContents.send('refresh'), 5000));
   win?.on('session-end', saveSettingsNow);
 });
 

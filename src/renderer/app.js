@@ -204,11 +204,22 @@ async function loadTasks() {
   render();
 }
 
+// 실패하면 5초 → 15초 → 30초 → 60초 뒤 자동으로 다시 시도 (PC 켠 직후·절전 해제 직후 대비)
+const RETRY_DELAYS = [5, 15, 30, 60];
+let retryTimer = null;
+let retryCount = 0;
+let busySince = 0;
+
 async function refreshAll(quiet = false) {
-  if (state.busy) return;
+  // 이전 요청이 40초 넘게 끝나지 않으면 멈춘 것으로 보고 새로 시작
+  if (state.busy && Date.now() - busySince < 40 * 1000) return;
   state.busy = true;
+  busySince = Date.now();
+  clearTimeout(retryTimer);
+  // 목록이 아직 하나도 없으면 조용한 새로고침이라도 진행 상황을 보여 줌
+  const showProgress = !quiet || !state.lists.length;
   try {
-    if (!quiet) setStatus('불러오는 중…', true);
+    if (showProgress) setStatus('불러오는 중…', true);
     state.lists = await call(window.gt.lists());
     if (!state.lists.find((l) => l.id === state.listId)) {
       state.listId = state.lists[0]?.id || null;
@@ -216,13 +227,26 @@ async function refreshAll(quiet = false) {
     }
     renderLists();
     await loadTasks();
-    setStatus(quiet ? '' : '동기화됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
-  } catch {
-    /* status already shown */
+    retryCount = 0;
+    setStatus(showProgress ? '동기화됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '');
+  } catch (e) {
+    // 오류 내용은 call()이 표시. 로그인 문제가 아니면 잠시 뒤 다시 시도
+    if (e?.message !== 'NOT_LOGGED_IN') {
+      const sec = RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)];
+      retryCount++;
+      const cur = $('statusMsg').textContent;
+      setStatus(`${cur || '⚠ 불러오지 못했어요'} · ${sec}초 뒤 다시 시도`, true);
+      retryTimer = setTimeout(() => refreshAll(true), sec * 1000);
+    }
   } finally {
     state.busy = false;
   }
 }
+
+// 인터넷이 다시 연결되거나 PC가 절전에서 깨어나면 바로 새로고침
+window.addEventListener('online', () => {
+  if (!$('viewTasks').classList.contains('hidden')) refreshAll(true);
+});
 
 // ---------- actions ----------
 async function toggleComplete(t) {
@@ -350,7 +374,7 @@ $('btnUpdate').onclick = () => window.gt.installUpdate();
 window.gt.onUpdateReady(showUpdate);
 window.gt.updateState().then((r) => r.ok && showUpdate(r.data));
 
-$('btnRefresh').onclick = () => refreshAll();
+$('btnRefresh').onclick = () => { state.busy = false; retryCount = 0; refreshAll(); };
 // ---------- settings ----------
 async function renderSettings() {
   const r = await window.gt.prefs();

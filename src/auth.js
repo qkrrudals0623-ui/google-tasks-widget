@@ -65,8 +65,21 @@ function logout() {
   if (fs.existsSync(tokenFile())) fs.unlinkSync(tokenFile());
 }
 
+// Chromium 네트워크 사용 + 20초 제한 (응답 없이 멈추는 것 방지)
+function netFetch(url, opts) {
+  let f = globalThis.fetch;
+  try {
+    const { net } = require('electron');
+    if (net?.fetch) f = net.fetch.bind(net);
+  } catch {}
+  return f(url, { ...opts, signal: AbortSignal.timeout(20000) });
+}
+
+// 동시에 여러 요청이 토큰을 새로 받으려 할 때 한 번만 받도록
+let refreshing = null;
+
 async function postToken(params) {
-  const res = await fetch(TOKEN_URL, {
+  const res = await netFetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(params).toString(),
@@ -154,6 +167,11 @@ function login() {
 
 async function getAccessToken() {
   if (accessToken && Date.now() < accessExpiry) return accessToken;
+  if (!refreshing) refreshing = refreshAccessToken().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function refreshAccessToken() {
   const creds = loadCredentials();
   const refresh = loadRefreshToken();
   if (!creds || !refresh) throw new Error('NOT_LOGGED_IN');
