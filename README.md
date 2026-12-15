@@ -11,6 +11,25 @@
 - 테두리 없는 반투명 창, 드래그 이동/크기 조절, 위치 기억
 - 트레이 아이콘: 보이기/숨기기, 항상 위에, 투명도, **Windows 시작 시 자동 실행**, 로그아웃, 종료
 
+## 0. 다른 PC에 설치하기 (가장 쉬운 방법)
+
+1. https://github.com/qkrrudals0623-ui/google-tasks-widget/releases/latest 에서
+   `GoogleTasksWidget-Setup-x.x.x.exe` 다운로드 → 실행
+2. "Windows의 PC 보호" 경고가 뜨면 **추가 정보 → 실행**
+3. 위젯에서 **Google로 로그인**
+
+설치 버전은 켤 때와 6시간마다 새 버전을 확인해 자동으로 내려받고,
+위젯 하단 / 트레이 메뉴의 **🔄 지금 업데이트**를 누르거나 다음 종료 시 설치됩니다.
+
+## 새 버전 배포하기 (개발 PC)
+
+코드를 고친 뒤 PowerShell에서:
+```powershell
+.\release.ps1          # 1.0.0 → 1.0.1
+```
+GitHub Actions가 약 5분 뒤 설치 파일을 Releases에 올리고, 설치된 위젯들이 자동 업데이트됩니다.
+(`credentials.json` 내용은 GitHub 저장소 Secret `CREDENTIALS_JSON`에 등록되어 있어야 합니다.)
+
 ## 1. Google Cloud 설정 (최초 1회, 약 5분)
 
 1. https://console.cloud.google.com/ 접속 → 상단에서 **새 프로젝트** 생성 (예: `tasks-widget`)
