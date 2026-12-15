@@ -1,0 +1,55 @@
+{
+  "name": "google-tasks-widget",
+  "productName": "Google Tasks Widget",
+  "version": "1.0.0",
+  "description": "Google Tasks desktop widget for Windows",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.paseo.googletaskswidget",
+    "productName": "Google Tasks Widget",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "credentials.json",
+        "to": "credentials.json"
+      }
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Google Tasks 위젯",
+      "artifactName": "GoogleTasksWidget-Setup-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "qkrrudals0623-ui",
+        "repo": "google-tasks-widget",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

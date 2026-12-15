@@ -1,0 +1,63 @@
+// Google Tasks REST API wrapper
+const { getAccessToken } = require('./auth');
+
+const BASE = 'https://tasks.googleapis.com/tasks/v1';
+
+async function call(method, path, body) {
+  const token = await getAccessToken();
+  const res = await fetch(BASE + path, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 204) return null;
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(json?.error?.message || `HTTP ${res.status}`);
+  return json;
+}
+
+const enc = encodeURIComponent;
+
+async function listTaskLists() {
+  const out = [];
+  let pageToken;
+  do {
+    const q = new URLSearchParams({ maxResults: '100', ...(pageToken ? { pageToken } : {}) });
+    const r = await call('GET', `/users/@me/lists?${q}`);
+    out.push(...(r.items || []));
+    pageToken = r.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+async function listTasks(listId, showCompleted) {
+  const out = [];
+  let pageToken;
+  do {
+    const q = new URLSearchParams({
+      maxResults: '100',
+      showCompleted: String(!!showCompleted),
+      showHidden: String(!!showCompleted),
+      ...(pageToken ? { pageToken } : {}),
+    });
+    const r = await call('GET', `/lists/${enc(listId)}/tasks?${q}`);
+    out.push(...(r.items || []));
+    pageToken = r.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
+const addTask = (listId, task) => call('POST', `/lists/${enc(listId)}/tasks`, task);
+
+const updateTask = (listId, taskId, patch) =>
+  call('PATCH', `/lists/${enc(listId)}/tasks/${enc(taskId)}`, patch);
+
+const deleteTask = (listId, taskId) =>
+  call('DELETE', `/lists/${enc(listId)}/tasks/${enc(taskId)}`);
+
+const clearCompleted = (listId) => call('POST', `/lists/${enc(listId)}/clear`);
+
+module.exports = { listTaskLists, listTasks, addTask, updateTask, deleteTask, clearCompleted };

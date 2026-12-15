@@ -1,0 +1,396 @@
+const $ = (id) => document.getElementById(id);
+const REFRESH_MS = 60 * 1000;
+
+const state = {
+  lists: [],
+  listId: null,
+  tasks: [],
+  showCompleted: false,
+  clearedAt: {},
+  busy: false,
+};
+
+function showView(name) {
+  for (const v of ['viewSetup', 'viewLogin', 'viewTasks']) $(v).classList.toggle('hidden', v !== name);
+  $('listSelect').classList.toggle('hidden', name !== 'viewTasks');
+}
+
+let statusTimer;
+function setStatus(msg, sticky = false) {
+  $('statusMsg').textContent = msg || '';
+  clearTimeout(statusTimer);
+  if (msg && !sticky) statusTimer = setTimeout(() => ($('statusMsg').textContent = ''), 4000);
+}
+
+async function call(promise) {
+  const r = await promise;
+  if (!r.ok) {
+    if (r.error === 'NOT_LOGGED_IN') {
+      await init();
+      throw new Error(r.error);
+    }
+    setStatus('⚠ ' + r.error, true);
+    throw new Error(r.error);
+  }
+  return r.data;
+}
+
+// ---------- date helpers ----------
+function dueInfo(due) {
+  if (!due) return null;
+  const [y, m, d] = due.slice(0, 10).split('-').map(Number);
+  const dueDate = new Date(y, m - 1, d);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((dueDate - today) / 86400000);
+  let label;
+  if (diff === 0) label = '오늘';
+  else if (diff === 1) label = '내일';
+  else if (diff === -1) label = '어제';
+  else label = `${m}/${d}` + (y !== today.getFullYear() ? ` (${y})` : '');
+  return { label, cls: diff < 0 ? 'overdue' : diff === 0 ? 'today' : '' };
+}
+
+function fullDate(s, withTime = false) {
+  if (!withTime) {
+    const [y, m, d] = s.split('-').map(Number);
+    s = new Date(y, m - 1, d);
+  }
+  const dt = new Date(s);
+  return dt.toLocaleString('ko-KR', {
+    year: 'numeric', month: 'long', day: 'numeric', weekday: 'short',
+    ...(withTime ? { hour: '2-digit', minute: '2-digit' } : {}),
+  });
+}
+
+// ---------- rendering ----------
+const expanded = new Set();
+let clickTimer;
+function orderTasks(tasks) {
+  const byPos = (a, b) => (a.position || '').localeCompare(b.position || '');
+  const ids = new Set(tasks.map((t) => t.id));
+  const top = tasks.filter((t) => !t.parent || !ids.has(t.parent)).sort(byPos);
+  const out = [];
+  for (const t of top) {
+    out.push(t);
+    tasks.filter((c) => c.parent === t.id).sort(byPos).forEach((c) => out.push({ ...c, _child: true }));
+  }
+  return out;
+}
+
+function taskEl(t) {
+  const li = document.createElement('li');
+  li.className = 'task' + (t._child ? ' child' : '');
+
+  const check = document.createElement('div');
+  check.className = 'check';
+  check.textContent = '✓';
+  check.title = t.status === 'completed' ? '미완료로 표시' : '완료로 표시';
+  check.onclick = () => toggleComplete(t);
+
+  const isOpen = expanded.has(t.id);
+  if (isOpen) li.classList.add('open');
+
+  const body = document.createElement('div');
+  body.className = 'body';
+  body.title = isOpen ? '클릭하여 접기 · 더블클릭하여 제목 수정' : '클릭하여 전체 보기 · 더블클릭하여 제목 수정';
+  const title = document.createElement('div');
+  title.className = 'title';
+  title.textContent = t.title || '(제목 없음)';
+  title.ondblclick = (e) => {
+    e.stopPropagation();
+    clearTimeout(clickTimer);
+    startEdit(t, title);
+  };
+  body.appendChild(title);
+  body.onclick = (e) => {
+    if (e.target.closest('input')) return;
+    if (window.getSelection().toString()) return; // 텍스트 드래그 선택 중이면 무시
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(() => {
+      if (expanded.has(t.id)) expanded.delete(t.id);
+      else expanded.add(t.id);
+      render();
+    }, 220); // 더블클릭(수정)과 구분
+  };
+
+  if (t.notes) {
+    const n = document.createElement('div');
+    n.className = 'notes';
+    n.textContent = t.notes;
+    body.appendChild(n);
+  }
+  const di = t.status !== 'completed' && dueInfo(t.due);
+  if (di) {
+    const d = document.createElement('span');
+    d.className = 'due ' + di.cls;
+    d.textContent = '📅 ' + di.label;
+    body.appendChild(d);
+  }
+  if (isOpen) {
+    const meta = [];
+    if (t.due) meta.push('마감일: ' + fullDate(t.due.slice(0, 10)));
+    if (t.completed) meta.push('완료: ' + fullDate(t.completed, true));
+    if (t.updated) meta.push('수정: ' + fullDate(t.updated, true));
+    const m = document.createElement('div');
+    m.className = 'meta';
+    m.textContent = meta.join('\n');
+    body.appendChild(m);
+  }
+
+  const del = document.createElement('button');
+  del.className = 'del';
+  del.textContent = '✕';
+  del.title = '삭제';
+  del.onclick = () => removeTask(t);
+
+  li.append(check, body, del);
+  return li;
+}
+
+function render() {
+  const active = orderTasks(state.tasks.filter((t) => t.status !== 'completed'));
+  const clearedAt = state.clearedAt[state.listId] || '';
+  const allDone = state.tasks.filter((t) => t.status === 'completed');
+  const done = allDone
+    .filter((t) => (t.completed || '') > clearedAt)
+    .sort((a, b) => (b.completed || '').localeCompare(a.completed || ''));
+  const hiddenCount = allDone.length - done.length;
+
+  $('taskList').replaceChildren(...active.map(taskEl));
+  $('emptyMsg').classList.toggle('hidden', active.length > 0);
+
+  const showDone = state.showCompleted && allDone.length > 0;
+  $('completedBox').classList.toggle('hidden', !showDone);
+  if (showDone) {
+    $('completedCount').textContent = `완료됨 (${done.length})`;
+    $('completedList').replaceChildren(...done.map(taskEl));
+    $('btnClearCompleted').classList.toggle('hidden', done.length === 0);
+    $('btnShowHidden').classList.toggle('hidden', hiddenCount === 0);
+    $('btnShowHidden').textContent = `숨긴 항목 보기 (${hiddenCount})`;
+  }
+  $('btnCompleted').classList.toggle('on', state.showCompleted);
+}
+
+function renderLists() {
+  const sel = $('listSelect');
+  sel.replaceChildren(
+    ...state.lists.map((l) => {
+      const o = document.createElement('option');
+      o.value = l.id;
+      o.textContent = l.title;
+      return o;
+    })
+  );
+  sel.value = state.listId;
+}
+
+// ---------- data ----------
+async function loadTasks() {
+  if (!state.listId) return;
+  state.tasks = await call(window.gt.tasks(state.listId, state.showCompleted));
+  render();
+}
+
+async function refreshAll(quiet = false) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    if (!quiet) setStatus('불러오는 중…', true);
+    state.lists = await call(window.gt.lists());
+    if (!state.lists.find((l) => l.id === state.listId)) {
+      state.listId = state.lists[0]?.id || null;
+      window.gt.setSetting('listId', state.listId);
+    }
+    renderLists();
+    await loadTasks();
+    setStatus(quiet ? '' : '동기화됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
+  } catch {
+    /* status already shown */
+  } finally {
+    state.busy = false;
+  }
+}
+
+// ---------- actions ----------
+async function toggleComplete(t) {
+  const completing = t.status !== 'completed';
+  const patch = completing ? { status: 'completed' } : { status: 'needsAction', completed: null };
+  Object.assign(t, patch);
+  if (completing) t.completed = new Date().toISOString();
+  render();
+  try {
+    await call(window.gt.update(state.listId, t.id, patch));
+    if (completing && !state.showCompleted) {
+      state.tasks = state.tasks.filter((x) => x.id !== t.id);
+      render();
+    }
+  } catch {
+    await loadTasks().catch(() => {});
+  }
+}
+
+function startEdit(t, titleEl) {
+  const input = document.createElement('input');
+  input.className = 'title-edit';
+  input.value = t.title || '';
+  titleEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    if (save && v && v !== t.title) {
+      t.title = v;
+      render();
+      try {
+        await call(window.gt.update(state.listId, t.id, { title: v }));
+      } catch {
+        await loadTasks().catch(() => {});
+      }
+    } else render();
+  };
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+}
+
+async function removeTask(t) {
+  if (!confirm(`"${t.title}" 할 일을 삭제할까요?`)) return;
+  state.tasks = state.tasks.filter((x) => x.id !== t.id && x.parent !== t.id);
+  render();
+  try {
+    await call(window.gt.remove(state.listId, t.id));
+  } catch {
+    await loadTasks().catch(() => {});
+  }
+}
+
+$('addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const title = $('addTitle').value.trim();
+  if (!title || !state.listId) return;
+  const task = { title };
+  if ($('addDue').value) task.due = $('addDue').value + 'T00:00:00.000Z';
+  $('addTitle').value = '';
+  $('addDue').value = '';
+  try {
+    const created = await call(window.gt.add(state.listId, task));
+    state.tasks.push(created);
+    render();
+  } catch {}
+};
+$('addDue').onkeydown = (e) => {
+  if (e.key === 'Enter') $('addForm').requestSubmit();
+};
+
+$('listSelect').onchange = async (e) => {
+  state.listId = e.target.value;
+  window.gt.setSetting('listId', state.listId);
+  state.tasks = [];
+  render();
+  await loadTasks().catch(() => {});
+};
+
+$('btnCompleted').onclick = async () => {
+  state.showCompleted = !state.showCompleted;
+  window.gt.setSetting('showCompleted', state.showCompleted);
+  await loadTasks().catch(() => {});
+};
+
+$('btnClearCompleted').onclick = async () => {
+  // Google 쪽에도 숨김 처리 (Google Tasks 앱과 일치시키기)
+  try {
+    await call(window.gt.clearCompleted(state.listId));
+  } catch {}
+  // API는 앱에서 완료한 할 일과 숨긴 할 일을 구분할 수 없어서, 숨긴 시각을 기억해 그 이전 완료 항목은 표시하지 않음
+  state.clearedAt[state.listId] = new Date().toISOString();
+  window.gt.setSetting('clearedAt', state.clearedAt);
+  render();
+  setStatus('완료된 할 일을 숨겼습니다');
+};
+
+let pinned = false;
+function renderPin(on) {
+  pinned = !!on;
+  $('btnPin').classList.toggle('on', pinned);
+  $('btnPin').title = pinned ? '고정 해제' : '항상 위에 고정';
+}
+$('btnPin').onclick = () => window.gt.setPinned(!pinned);
+window.gt.onPinChanged(renderPin);
+
+$('btnShowHidden').onclick = () => {
+  delete state.clearedAt[state.listId];
+  window.gt.setSetting('clearedAt', state.clearedAt);
+  render();
+};
+
+function showUpdate(v) {
+  if (!v) return;
+  $('btnUpdate').textContent = `🔄 새 버전 v${v} — 지금 업데이트`;
+  $('btnUpdate').classList.remove('hidden');
+}
+$('btnUpdate').onclick = () => window.gt.installUpdate();
+window.gt.onUpdateReady(showUpdate);
+window.gt.updateState().then((r) => r.ok && showUpdate(r.data));
+
+$('btnRefresh').onclick = () => refreshAll();
+$('btnHide').onclick = () => window.gt.hide();
+$('btnRecheck').onclick = () => init();
+
+$('btnLogin').onclick = async () => {
+  $('loginMsg').textContent = '브라우저에서 로그인을 진행해 주세요…';
+  $('btnLogin').disabled = true;
+  const r = await window.gt.login();
+  $('btnLogin').disabled = false;
+  if (r.ok) {
+    $('loginMsg').textContent = '';
+    init();
+  } else {
+    $('loginMsg').textContent = '실패: ' + r.error;
+  }
+};
+
+window.gt.onRefresh(() => refreshAll());
+window.gt.onAuthChanged(() => init());
+
+// ---------- boot ----------
+let poll;
+async function init() {
+  clearInterval(poll);
+  const r = await window.gt.status();
+  const s = r.data;
+  state.listId = s.settings.listId;
+  state.showCompleted = s.settings.showCompleted;
+  state.clearedAt = s.settings.clearedAt || {};
+  renderPin(s.settings.alwaysOnTop);
+
+  if (!s.hasCredentials) {
+    $('credPaths').replaceChildren(
+      ...s.credentialPaths.map((p) => {
+        const li = document.createElement('li');
+        li.textContent = p;
+        return li;
+      })
+    );
+    showView('viewSetup');
+    return;
+  }
+  if (!s.loggedIn) {
+    showView('viewLogin');
+    return;
+  }
+  showView('viewTasks');
+  await refreshAll();
+  poll = setInterval(() => refreshAll(true), REFRESH_MS);
+}
+
+window.addEventListener('focus', () => {
+  if (!$('viewTasks').classList.contains('hidden')) refreshAll(true);
+});
+
+init();

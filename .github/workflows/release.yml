@@ -1,0 +1,35 @@
+# Builds the Windows installer and publishes it to GitHub Releases
+# whenever a version tag (v1.2.3) is pushed. Installed widgets auto-update from there.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+
+      - name: Write credentials.json from secret
+        shell: pwsh
+        env:
+          CREDS: ${{ secrets.CREDENTIALS_JSON }}
+        run: |
+          if (-not $env:CREDS) { throw "CREDENTIALS_JSON secret is not set" }
+          [IO.File]::WriteAllText("credentials.json", $env:CREDS)
+
+      - name: Build & publish installer
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

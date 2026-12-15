@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>Google Tasks</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="card">
+    <header class="titlebar">
+      <select id="listSelect" title="목록 선택"></select>
+      <div class="actions">
+        <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
+        <button id="btnCompleted" class="icon" title="완료된 할 일 보기">✓</button>
+        <button id="btnRefresh" class="icon" title="새로고침">⟳</button>
+        <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
+      </div>
+    </header>
+
+    <!-- 설정 필요 -->
+    <section id="viewSetup" class="view hidden">
+      <h3>설정이 필요합니다</h3>
+      <p>Google Cloud에서 받은 OAuth 클라이언트 파일을 <b>credentials.json</b> 이름으로 아래 위치 중 하나에 넣어 주세요.</p>
+      <ul id="credPaths"></ul>
+      <p class="muted">자세한 방법은 README.md를 참고하세요.</p>
+      <button id="btnRecheck" class="primary">다시 확인</button>
+    </section>
+
+    <!-- 로그인 -->
+    <section id="viewLogin" class="view hidden">
+      <h3>Google 계정 연결</h3>
+      <p>브라우저에서 Google 로그인 후 권한을 허용해 주세요.</p>
+      <button id="btnLogin" class="primary">Google로 로그인</button>
+      <p id="loginMsg" class="muted"></p>
+    </section>
+
+    <!-- 할 일 -->
+    <section id="viewTasks" class="view hidden">
+      <form id="addForm" class="add">
+        <input id="addTitle" type="text" placeholder="+ 할 일 추가" autocomplete="off" />
+        <input id="addDue" type="date" title="마감일 (선택)" />
+      </form>
+      <ul id="taskList" class="tasks"></ul>
+      <div id="emptyMsg" class="muted center hidden">할 일이 없습니다 🎉</div>
+      <div id="completedBox" class="hidden">
+        <div class="completed-head">
+          <span id="completedCount"></span>
+          <span>
+            <button id="btnShowHidden" class="link"></button>
+            <button id="btnClearCompleted" class="link">모두 숨기기</button>
+          </span>
+        </div>
+        <ul id="completedList" class="tasks done"></ul>
+      </div>
+    </section>
+
+    <footer>
+      <span id="statusMsg" class="muted"></span>
+      <button id="btnUpdate" class="link hidden"></button>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
