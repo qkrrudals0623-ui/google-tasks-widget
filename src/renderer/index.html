@@ -103,6 +103,41 @@
       </div>
 
       <div class="set-group">
+        <div class="set-head">📨 메신저 쪽지 → 할 일 (아이좋아 메신저)</div>
+        <label class="set-row">
+          <input type="checkbox" id="optMsg" /> <span>쪽지 수집 켜기</span>
+        </label>
+        <div id="msgBox" class="hidden">
+          <div class="msg-status muted" id="msgStatus"></div>
+          <div class="msg-step">① 내 정보 <span class="muted">(AI가 내 업무인지 판단할 때 사용)</span></div>
+          <div class="msg-form">
+            <input id="msgName" placeholder="이름 (예: 홍길동)" />
+            <input id="msgHomeroom" placeholder="담임 (예: 3학년 8반, 없으면 비움)" />
+            <input id="msgSubject" placeholder="담당 교과 (예: 과학)" />
+            <input id="msgDuties" placeholder="담당 업무 (예: 출결 담당)" />
+            <input id="msgClasses" placeholder="수업 들어가는 반 (예: 3학년 1~8반)" />
+            <textarea id="msgTimetable" rows="3" placeholder="시간표 (선택, 자유롭게)"></textarea>
+          </div>
+          <div class="msg-step">② 분류할 AI</div>
+          <div class="seg" id="msgToolSeg">
+            <button data-tool="claude" type="button">Claude</button>
+            <button data-tool="codex" type="button">Codex</button>
+          </div>
+          <div class="msg-step">③ 프롬프트를 복사해 AI에 붙여넣기</div>
+          <div class="msg-actions">
+            <button id="btnMsgPrompt" class="primary" type="button">📋 프롬프트 복사</button>
+            <button id="btnMsgFolder" class="link" type="button">수집 폴더 열기</button>
+            <button id="btnMsgSync" class="link" type="button">지금 할 일로 보내기</button>
+          </div>
+          <div class="muted msg-help">
+            AI가 분류 결과(summary 폴더)를 쓰면 위젯이 자동으로 Google Tasks의
+            「메신저 쪽지·들어야 할 연수·연수 안내·공문」 목록에 넣어요. 쪽지 내용은 이 PC와 내 Google Tasks,
+            그리고 내가 고른 AI에만 전달돼요.
+          </div>
+        </div>
+      </div>
+
+      <div class="set-group">
         <div class="set-head">업데이트</div>
         <div class="set-row static">
           <span id="updStatus" class="muted">현재 버전</span>

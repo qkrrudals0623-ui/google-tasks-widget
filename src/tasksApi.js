@@ -60,4 +60,10 @@ const deleteTask = (listId, taskId) =>
 
 const clearCompleted = (listId) => call('POST', `/lists/${enc(listId)}/clear`);
 
-module.exports = { listTaskLists, listTasks, addTask, updateTask, deleteTask, clearCompleted };
+const getTask = (listId, taskId) => call('GET', `/lists/${enc(listId)}/tasks/${enc(taskId)}`);
+
+const addTaskList = (title) => call('POST', '/users/@me/lists', { title });
+
+module.exports = {
+  listTaskLists, listTasks, addTask, updateTask, deleteTask, clearCompleted, getTask, addTaskList,
+};

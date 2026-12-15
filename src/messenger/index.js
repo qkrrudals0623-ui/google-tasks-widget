@@ -1,0 +1,233 @@
+// 📨 메신저 쪽지 → Google Tasks
+//   1) 수집: collect.ps1 (아이좋아 메신저에서 열어 본 쪽지 → messages_YYYYMM.txt)  — 원하는 사람만 켬
+//   2) 분류: 사용자가 Claude 또는 Codex에 붙여넣는 프롬프트를 위젯이 만들어 줌 → summary\YYYY-Www.json
+//   3) 전송: 위젯이 summary JSON을 읽어 Google Tasks에 반영 (synced.json으로 중복 방지)
+// 쪽지 내용은 이 PC 폴더와 사용자의 Google Tasks 외에는 보내지 않는다. (AI 도구는 사용자가 직접 선택·실행)
+const { spawn } = require('child_process');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const LISTS = ['메신저 쪽지', '들어야 할 연수', '연수 안내', '공문'];
+const DEFAULT_LIST = '메신저 쪽지';
+
+// ---------- 1) 수집기 ----------
+let collector = null;
+
+function scriptPath() {
+  // 설치 버전에서는 asar 밖(app.asar.unpacked)에 풀려 있어야 PowerShell이 읽을 수 있다
+  return path.join(__dirname, 'collect.ps1').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+}
+
+function startCollector(dir) {
+  stopCollector();
+  fs.mkdirSync(dir, { recursive: true });
+  collector = spawn(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', scriptPath(),
+      '-OutDir', dir, '-ParentPid', String(process.pid)],
+    { windowsHide: true, stdio: 'ignore' }
+  );
+  collector.on('exit', () => (collector = null));
+}
+
+function stopCollector() {
+  if (collector) {
+    try { collector.kill(); } catch {}
+    collector = null;
+  }
+}
+
+const collectorRunning = () => !!collector;
+
+// 이번 달 수집 건수 (설정 화면 표시용)
+function collectedCount(dir) {
+  try {
+    const d = new Date();
+    const f = path.join(dir, `messages_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}.txt`);
+    return (fs.readFileSync(f, 'utf8').match(/^====================/gm) || []).length;
+  } catch {
+    return 0;
+  }
+}
+
+// ---------- 2) 프롬프트 ----------
+function buildPrompt(dir, profile = {}, tool = 'claude') {
+  const p = profile;
+  const me = [
+    p.name && `- 이름: ${p.name}`,
+    p.homeroom && `- 담임: ${p.homeroom}`,
+    p.subject && `- 담당 교과: ${p.subject}`,
+    p.duties && `- 담당 업무: ${p.duties}`,
+    p.classes && `- 수업 들어가는 반: ${p.classes}`,
+  ].filter(Boolean).join('\n') || '- (설정에 내 정보를 적으면 더 정확해집니다)';
+  const tt = (p.timetable || '').trim();
+  const repeat = tool === 'codex'
+    ? '이 작업을 평일 2시간마다 반복하려면 Codex의 자동 실행(예약) 기능에 이 프롬프트를 등록하세요.'
+    : '이 작업을 평일 2시간마다 반복하려면 Claude Code에서 `/loop 2h` 뒤에 이 프롬프트를 붙여 실행하거나, `/schedule`로 예약하세요.';
+
+  return `# 메신저 쪽지 분류 작업 (Google Tasks 위젯용)
+
+작업 폴더: ${dir}
+이 폴더의 \`messages_YYYYMM.txt\`에는 내가 메신저에서 열어 본 쪽지가 모여 있습니다.
+각 쪽지의 머리줄 형식: \`==================== 수집시각 [창이름] id=<12자리>\`
+
+## 할 일
+1. **이번 주(월~일)**에 수집된 쪽지를 읽습니다.
+2. 아래 기준으로 분류해 \`summary\\YYYY-Www.json\`(ISO 주차, 예: 2026-W51)을 UTF-8로 **작성/갱신**합니다.
+   - 이미 파일이 있으면 기존 항목은 유지하고, 새 쪽지만 추가하거나 바뀐 내용만 고칩니다.
+3. **Google Tasks에는 직접 넣지 마세요.** 위젯이 이 JSON을 읽어 자동으로 넣습니다.
+4. 쪽지 내용을 이 폴더 밖이나 다른 서비스로 보내지 마세요. 다른 파일은 만들거나 고치지 마세요.
+5. 나에게 질문하지 말고, 끝나면 몇 건을 분류했는지만 짧게 알려 주세요.
+
+## 내 정보 (관련성 판단 기준)
+${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
+
+## 관련성 판단 (relevance)
+- 기본은 \`mine\`. 애매하면 \`mine\`.
+- \`not_me\`: 본문만 봐도 **확실히** 내가 대상이 아닌 것만. (예: 다른 학년 담임만 대상, 다른 교과 교사만 대상, 내가 수업하지 않는 반·교시의 시간표 변경, 감독·당번 명단에 내 이름이 없음)
+  \`not_me\`이면 \`exclude_reason\`에 근거 한 줄.
+
+## 목록 (list) — 넷 중 하나
+- \`들어야 할 연수\`: 필수·의무 연수, 나를 대상으로 지정한 연수, 이미 신청해 확정된 연수. notes에 일시·장소·이수 방법·기한, due는 이수(또는 시작) 기한.
+- \`연수 안내\`: 희망자 모집·신청 안내 등 선택 연수. due는 신청 기한.
+- \`공문\`: 공문 공람·접수·배부 안내, 회신·보고·제출 요청, 문서번호가 적힌 쪽지. notes에 공문 제목, 보낸 부서, 할 일, 회신 기한.
+- \`메신저 쪽지\`: 그 밖의 모든 쪽지.
+- 연수 내용이면 공문으로 왔어도 연수 목록. 애매하면 \`메신저 쪽지\`.
+
+## JSON 형식
+\`\`\`json
+{
+  "week": "2026-W51",
+  "generated_at": "2026-12-14T14:00:00+09:00",
+  "items": [
+    {
+      "id": "24a9900592cc",
+      "list": "연수 안내",
+      "relevance": "mine",
+      "exclude_reason": null,
+      "title": "[연수] 학생평가 전문가 기본과정 신청서 제출",
+      "notes": "보낸이: 교육연구부 홍길동\\n연수 1.25~29 ...\\n희망 시 서식 작성해 제출",
+      "due": "2026-12-18",
+      "action_required": true,
+      "collected_at": "2026-12-14 13:27:44"
+    }
+  ]
+}
+\`\`\`
+- \`id\`: 머리줄의 id 그대로 (중복 방지 키). 쪽지 하나에 항목 하나.
+- \`title\`: 40자 이내, 할 일 중심. 나머지는 \`notes\`.
+- \`due\`: 본문에서 확인되는 기한(YYYY-MM-DD), 없으면 null.
+- \`action_required\`: 내가 할 일이 있으면 true, 단순 공지면 false.
+
+${repeat}
+`;
+}
+
+// ---------- 3) Google Tasks 반영 ----------
+const hashOf = (it) =>
+  crypto.createHash('sha1').update(JSON.stringify([it.title, it.notes, it.due, it.action_required])).digest('hex').slice(0, 12);
+
+function readJson(f, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(f, obj) {
+  const tmp = f + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  fs.renameSync(tmp, f);
+}
+
+function summaryFiles(dir) {
+  const sdir = path.join(dir, 'summary');
+  try {
+    return fs.readdirSync(sdir)
+      .filter((n) => /^\d{4}-W\d{2}\.json$/i.test(n))
+      .sort()
+      .slice(-4) // 최근 4주만
+      .map((n) => path.join(sdir, n));
+  } catch {
+    return [];
+  }
+}
+
+function toTask(it) {
+  const title = (it.action_required === false ? '[공지] ' : '') + String(it.title || '(제목 없음)').slice(0, 200);
+  const t = { title, notes: String(it.notes || '').slice(0, 8000) };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(it.due || '')) t.due = `${it.due}T00:00:00.000Z`;
+  return t;
+}
+
+let syncing = false;
+async function sync(dir, api) {
+  if (syncing) return { skipped: true };
+  syncing = true;
+  try {
+    const files = summaryFiles(dir);
+    const items = [];
+    for (const f of files) {
+      const j = readJson(f, null);
+      if (j && Array.isArray(j.items)) items.push(...j.items.filter((x) => x && x.id));
+    }
+    const syncedFile = path.join(dir, 'synced.json');
+    const synced = readJson(syncedFile, {});
+    // 예전 형식 { id: taskId } → { id: { list, task } }
+    for (const [k, v] of Object.entries(synced)) if (typeof v === 'string') synced[k] = { list: DEFAULT_LIST, task: v };
+
+    // 목록 준비 (없으면 만든다)
+    const lists = await api.listTaskLists();
+    const listId = {};
+    for (const l of lists) listId[l.title] = l.id;
+    const ensure = async (name) => {
+      if (!listId[name]) listId[name] = (await api.addTaskList(name)).id;
+      return listId[name];
+    };
+
+    let added = 0, updated = 0, moved = 0, excluded = 0;
+    for (const it of items) {
+      const list = LISTS.includes(it.list) ? it.list : DEFAULT_LIST;
+      const prev = synced[it.id];
+      const h = hashOf(it);
+
+      if (!prev) {
+        if (it.relevance === 'not_me') { excluded++; continue; }
+        const lid = await ensure(list);
+        const t = await api.addTask(lid, toTask(it));
+        synced[it.id] = { list, task: t.id, hash: h };
+        added++;
+        continue;
+      }
+
+      const oldLid = listId[prev.list];
+      let cur = null;
+      if (oldLid) cur = await api.getTask(oldLid, prev.task).catch(() => null);
+      if (!cur) continue; // 사용자가 지웠으면 다시 만들지 않음
+      if (cur.status === 'completed') continue; // 완료한 작업은 건드리지 않음
+
+      if (prev.list !== list) {
+        const lid = await ensure(list);
+        const t = await api.addTask(lid, toTask(it));
+        await api.deleteTask(oldLid, prev.task).catch(() => {});
+        synced[it.id] = { list, task: t.id, hash: h };
+        moved++;
+      } else if (prev.hash && prev.hash !== h) {
+        const t = toTask(it);
+        await api.updateTask(oldLid, prev.task, { title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
+        prev.hash = h;
+        updated++;
+      } else if (!prev.hash) {
+        prev.hash = h; // 예전 기록: 지금 내용을 기준으로 삼음
+      }
+    }
+    writeJson(syncedFile, synced);
+    return { added, updated, moved, excluded, total: items.length, at: new Date().toISOString() };
+  } finally {
+    syncing = false;
+  }
+}
+
+module.exports = { startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS };

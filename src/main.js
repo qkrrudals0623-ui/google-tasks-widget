@@ -5,6 +5,7 @@ const auth = require('./auth');
 const api = require('./tasksApi');
 const comcigan = require('./comcigan');
 const neis = require('./neisApi');
+const messenger = require('./messenger');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -81,6 +82,8 @@ function loadSettings() {
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
   settings.calendar = { open: false, bounds: null, ...settings.calendar };
+  // 📨 메신저 쪽지 수집 (원하는 사람만 켬) — enabled, dir, tool('claude'|'codex'), profile, last
+  settings.messenger = { enabled: false, dir: null, tool: 'claude', profile: {}, last: null, ...settings.messenger };
 }
 
 // 따로 쓰던 "급식 위젯"의 학교 설정을 처음 한 번 가져온다
@@ -896,6 +899,22 @@ function registerIpc() {
   ipcMain.handle('roster-load', wrap(async () => ({ ...loadRoster(), alwaysOnTop: settings.alwaysOnTop })));
   ipcMain.handle('roster-save', wrap(async (data) => saveRoster(data)));
   ipcMain.on('roster-hide', () => hideRoster());
+  // 엑셀 양식(.xlsx) 저장: 학번·이름 칸 + 지금 명단(있으면)
+  ipcMain.handle('roster-template', wrap(async () => {
+    const { dialog } = require('electron');
+    const r = await dialog.showSaveDialog(rosterWin || win, {
+      title: '명렬표 엑셀 양식 저장',
+      defaultPath: path.join(app.getPath('desktop'), '명렬표_양식.xlsx'),
+      filters: [{ name: 'Excel', extensions: ['xlsx'] }],
+    });
+    if (r.canceled || !r.filePath) return null;
+    const cur = loadRoster().students || [];
+    const rows = [['학번', '이름', '사용법: 학번·이름을 채운 뒤 두 칸을 함께 복사(Ctrl+C) → 명렬표 ✎ → 붙여넣기']];
+    for (const s of cur) rows.push([s.no || '', s.name || '']);
+    require('./xlsx').writeXlsx(r.filePath, { sheetName: '명렬표', rows, widths: [10, 14, 70] });
+    require('electron').shell.openPath(r.filePath);
+    return r.filePath;
+  }));
 
   // 설정
   ipcMain.handle('theme', () => effectiveTheme());
@@ -938,6 +957,100 @@ function registerIpc() {
   }));
   ipcMain.handle('set-opacity', wrap(async (v) => setOpacity(v)));
   ipcMain.handle('set-autostart', wrap(async (on) => setAutoStart(on)));
+
+  // 📨 메신저 쪽지
+  ipcMain.handle('msg-state', wrap(async () => msgState()));
+  ipcMain.handle('msg-set', wrap(async (patch) => {
+    const m = settings.messenger;
+    if (patch && typeof patch === 'object') {
+      if ('tool' in patch && ['claude', 'codex'].includes(patch.tool)) m.tool = patch.tool;
+      if ('profile' in patch && patch.profile && typeof patch.profile === 'object') {
+        const p = {};
+        for (const k of ['name', 'homeroom', 'subject', 'duties', 'classes', 'timetable'])
+          p[k] = String(patch.profile[k] || '').slice(0, k === 'timetable' ? 2000 : 200);
+        m.profile = p;
+      }
+      if ('enabled' in patch) {
+        m.enabled = !!patch.enabled;
+        if (m.enabled) startMessenger();
+        else stopMessenger();
+      }
+    }
+    saveSettings();
+    return msgState();
+  }));
+  ipcMain.handle('msg-copy-prompt', wrap(async () => {
+    const { clipboard } = require('electron');
+    clipboard.writeText(messenger.buildPrompt(msgDir(), settings.messenger.profile, settings.messenger.tool));
+  }));
+  ipcMain.handle('msg-open-folder', wrap(async () => {
+    const { shell } = require('electron');
+    fs.mkdirSync(msgDir(), { recursive: true });
+    await shell.openPath(msgDir());
+  }));
+  ipcMain.handle('msg-sync', wrap(async () => {
+    await syncMessenger();
+    return msgState();
+  }));
+}
+
+// ---------- 📨 messenger ----------
+const msgDir = () => settings.messenger.dir || path.join(app.getPath('documents'), '쪽지수집');
+let msgTimer = null;
+let msgWatcher = null;
+let msgWatchDebounce = null;
+
+function msgState() {
+  const m = settings.messenger;
+  return {
+    enabled: m.enabled,
+    dir: msgDir(),
+    tool: m.tool,
+    profile: m.profile,
+    running: messenger.collectorRunning(),
+    count: messenger.collectedCount(msgDir()),
+    last: m.last,
+    loggedIn: auth.isLoggedIn(),
+  };
+}
+
+async function syncMessenger() {
+  if (!settings.messenger.enabled || !auth.isLoggedIn()) return;
+  try {
+    const r = await messenger.sync(msgDir(), api);
+    if (r.skipped) return;
+    settings.messenger.last = r;
+    if (r.added || r.updated || r.moved) win?.webContents.send('refresh');
+  } catch (e) {
+    settings.messenger.last = { error: String(e.message || e), at: new Date().toISOString() };
+  }
+  saveSettings();
+  win?.webContents.send('msg-changed');
+}
+
+function startMessenger() {
+  const dir = msgDir();
+  fs.mkdirSync(path.join(dir, 'summary'), { recursive: true });
+  messenger.startCollector(dir);
+  clearInterval(msgTimer);
+  msgTimer = setInterval(syncMessenger, 10 * 60 * 1000);
+  // AI가 summary JSON을 쓰면 곧바로 반영
+  try {
+    msgWatcher?.close();
+    msgWatcher = fs.watch(path.join(dir, 'summary'), () => {
+      clearTimeout(msgWatchDebounce);
+      msgWatchDebounce = setTimeout(syncMessenger, 5000);
+    });
+  } catch {}
+  setTimeout(syncMessenger, 15 * 1000);
+}
+
+function stopMessenger() {
+  messenger.stopCollector();
+  clearInterval(msgTimer);
+  msgTimer = null;
+  try { msgWatcher?.close(); } catch {}
+  msgWatcher = null;
 }
 
 // ---------- app ----------
@@ -960,11 +1073,13 @@ app.whenReady().then(() => {
   watchTimetableFiles();
   createTray();
   setupAutoUpdate();
+  if (settings.messenger.enabled) startMessenger();
 });
 
 app.on('before-quit', () => {
   app.isQuitting = true;
   saveSettingsNow();
+  stopMessenger();
 });
 
 // Windows 종료·재시작·로그오프 때도 바로 저장 (이때는 before-quit이 안 올 수 있음)

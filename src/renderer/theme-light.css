@@ -138,3 +138,15 @@ html[data-theme="light"] .event .sub { color: #5f6368; }
 html[data-theme="light"] .tag { border-color: rgba(0, 0, 0, 0.18); color: #5f6368; }
 html[data-theme="light"] .dday { color: #188038; }
 html[data-theme="light"] .dday.now { color: #202124; }
+
+/* 명렬표 편집 */
+html[data-theme="light"] .edit-row input,
+html[data-theme="light"] body.roster input.text,
+html[data-theme="light"] body.roster textarea { background: #fff; border-color: rgba(0, 0, 0, 0.15); color: #202124; }
+html[data-theme="light"] .edit-row input:focus,
+html[data-theme="light"] body.roster input.text:focus,
+html[data-theme="light"] body.roster textarea:focus { border-color: #1e8e3e; }
+html[data-theme="light"] .edit-row .del { color: #80868b; }
+html[data-theme="light"] .student { border-bottom-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] .student .no,
+html[data-theme="light"] .field-label { color: #5f6368; }

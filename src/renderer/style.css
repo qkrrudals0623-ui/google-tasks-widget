@@ -153,6 +153,24 @@ button.link {
 .set-row.static { cursor: default; }
 .set-row.static:hover { background: rgba(255, 255, 255, 0.04); }
 #updStatus { flex: 1; min-width: 0; }
+
+/* 📨 메신저 쪽지 */
+#msgBox { padding: 4px 2px 0; }
+.msg-status { margin: 2px 2px 8px; line-height: 1.5; }
+.msg-step { font-size: 12px; font-weight: 700; margin: 10px 2px 6px; }
+.msg-form { display: flex; flex-direction: column; gap: 4px; }
+.msg-form input, .msg-form textarea {
+  width: 100%; padding: 6px 8px; border-radius: 6px; outline: none; resize: vertical;
+  background: rgba(255, 255, 255, 0.06); color: inherit; border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+}
+.msg-form input:focus, .msg-form textarea:focus { border-color: rgba(255, 255, 255, 0.4); }
+.msg-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.msg-help { margin-top: 8px; line-height: 1.5; font-size: 11px; }
+html[data-theme="light"] .msg-form input, html[data-theme="light"] .msg-form textarea {
+  background: #fff; border-color: rgba(0, 0, 0, 0.15);
+}
+html[data-theme="light"] .msg-form input:focus, html[data-theme="light"] .msg-form textarea:focus { border-color: #1a73e8; }
 #optFont {
   min-width: 150px; padding: 4px 6px; border-radius: 6px; outline: none; cursor: pointer;
   background: rgba(255, 255, 255, 0.08); color: inherit; border: 1px solid rgba(255, 255, 255, 0.14);

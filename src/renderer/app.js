@@ -378,6 +378,7 @@ async function renderSettings() {
     );
     $('optFont').value = f.data.current;
   }
+  loadMsg();
   const u = await window.gt.updateStatus();
   if (u.ok) renderUpdate(u.data);
 }
@@ -412,6 +413,66 @@ $('optOpacity').oninput = (e) => {
   window.gt.setOpacity(Number(e.target.value) / 100);
 };
 $('optFont').onchange = (e) => window.gt.setFont(e.target.value);
+
+// ---------- 📨 메신저 쪽지 ----------
+const MSG_FIELDS = { name: 'msgName', homeroom: 'msgHomeroom', subject: 'msgSubject', duties: 'msgDuties', classes: 'msgClasses', timetable: 'msgTimetable' };
+function fmtTime(iso) {
+  return iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+}
+function renderMsg(s) {
+  if (!s) return;
+  $('optMsg').checked = s.enabled;
+  $('msgBox').classList.toggle('hidden', !s.enabled);
+  for (const b of $('msgToolSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tool === s.tool);
+  for (const [k, id] of Object.entries(MSG_FIELDS)) if (document.activeElement !== $(id)) $(id).value = s.profile?.[k] || '';
+  const lines = [];
+  lines.push(s.running ? `🟢 수집 중 · 이번 달 ${s.count}건` : `⚪ 수집기 꺼짐 · 이번 달 ${s.count}건`);
+  if (!s.loggedIn) lines.push('⚠ Google 로그인 후에 할 일로 보낼 수 있어요');
+  const l = s.last;
+  if (l?.error) lines.push(`⚠ 보내기 실패 (${fmtTime(l.at)}): ${l.error}`);
+  else if (l?.at) lines.push(`마지막 보내기 ${fmtTime(l.at)} · 새로 ${l.added} · 수정 ${l.updated + (l.moved || 0)} · 제외 ${l.excluded}`);
+  $('msgStatus').textContent = lines.join('\n');
+  $('msgStatus').style.whiteSpace = 'pre-line';
+}
+async function loadMsg() {
+  const r = await window.gt.msgState();
+  if (r.ok) renderMsg(r.data);
+}
+$('optMsg').onchange = async (e) => {
+  const r = await window.gt.msgSet({ enabled: e.target.checked });
+  if (r.ok) renderMsg(r.data);
+};
+for (const id of Object.values(MSG_FIELDS)) {
+  $(id).onchange = async () => {
+    const profile = {};
+    for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
+    const r = await window.gt.msgSet({ profile });
+    if (r.ok) renderMsg(r.data);
+  };
+}
+$('msgToolSeg').onclick = async (e) => {
+  const tool = e.target.closest('button')?.dataset.tool;
+  if (!tool) return;
+  const r = await window.gt.msgSet({ tool });
+  if (r.ok) renderMsg(r.data);
+};
+$('btnMsgPrompt').onclick = async () => {
+  // 입력 중인 내 정보도 먼저 저장
+  const profile = {};
+  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
+  await window.gt.msgSet({ profile });
+  const r = await window.gt.msgCopyPrompt();
+  const tool = $('msgToolSeg').querySelector('button.on')?.textContent || 'AI';
+  setStatus(r.ok ? `프롬프트를 복사했어요. ${tool}에 붙여넣으세요.` : '⚠ ' + r.error);
+};
+$('btnMsgFolder').onclick = () => window.gt.msgOpenFolder();
+$('btnMsgSync').onclick = async () => {
+  $('btnMsgSync').disabled = true;
+  const r = await window.gt.msgSync();
+  $('btnMsgSync').disabled = false;
+  if (r.ok) renderMsg(r.data);
+};
+window.gt.onMsgChanged(() => currentView === 'viewSettings' && loadMsg());
 $('themeSeg').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.theme;
   if (t) window.gt.setTheme(t);
