@@ -259,8 +259,15 @@ $('btnAllergy').onclick = () => {
   if (state.settings.school) show();
 };
 window.meal.onSettingsChanged((s) => {
+  const schoolChanged = state.settings?.school?.schoolCode !== s.school?.schoolCode;
   state.settings = s;
   renderAllergyBtn();
+  if (schoolChanged) {
+    // 학사일정 창에서 학교를 바꾼 경우
+    state.days.clear();
+    renderSchoolName();
+    if (s.school) showView('viewMeal');
+  }
   if (s.school) show();
 });
 

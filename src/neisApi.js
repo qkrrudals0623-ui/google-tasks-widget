@@ -68,4 +68,64 @@ async function getMeals(officeCode, schoolCode, date, apiKey) {
   }));
 }
 
-module.exports = { searchSchool, getMeals };
+// ---------- 학사일정 (SchoolSchedule) ----------
+const ymdOf = (d) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+const dateOf = (s) => new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+
+// 인증키가 없으면 5건까지만 오지만 list_total_count(전체 건수)는 알려 줌
+// → 받은 건수가 전체보다 적으면 기간을 반으로 나눠 다시 조회 (하루에 6건 이상이면 5건까지만)
+async function scheduleRange(params, from, to, apiKey) {
+  const { total, rows } = await call('SchoolSchedule', { ...params, AA_FROM_YMD: from, AA_TO_YMD: to }, apiKey);
+  if (rows.length >= total) return rows;
+  if (apiKey) {
+    // 인증키가 있으면 페이지 넘김이 됨 (pSize 100)
+    const all = [...rows];
+    for (let p = 2; all.length < total && p <= 20; p++) {
+      const r = await call('SchoolSchedule', { ...params, AA_FROM_YMD: from, AA_TO_YMD: to, pIndex: String(p) }, apiKey);
+      if (!r.rows.length) break;
+      all.push(...r.rows);
+    }
+    return all;
+  }
+  if (from === to) return rows;
+  const a = dateOf(from), b = dateOf(to);
+  const mid = new Date(a.getTime() + Math.floor((b - a) / 86400000 / 2) * 86400000);
+  const next = new Date(mid);
+  next.setDate(next.getDate() + 1);
+  const [left, right] = await Promise.all([
+    scheduleRange(params, from, ymdOf(mid), apiKey),
+    scheduleRange(params, ymdOf(next), to, apiKey),
+  ]);
+  return [...left, ...right];
+}
+
+// from/to: 'YYYYMMDD'
+async function getSchedule(officeCode, schoolCode, from, to, apiKey) {
+  const rows = await scheduleRange({ ATPT_OFCDC_SC_CODE: officeCode, SD_SCHUL_CODE: schoolCode }, from, to, apiKey);
+  const gradeKeys = ['ONE', 'TW', 'THREE', 'FR', 'FIV', 'SIX'];
+  const seen = new Set();
+  return rows
+    .map((r) => {
+      // 'Y' 해당, 'N' 해당 없음, '*' 그 학년이 없는 학교급
+      const flags = gradeKeys.map((k) => r[`${k}_GRADE_EVENT_YN`]);
+      const exist = flags.filter((f) => f === 'Y' || f === 'N').length;
+      const grades = flags.map((f, i) => (f === 'Y' ? i + 1 : 0)).filter(Boolean);
+      return {
+        date: r.AA_YMD,
+        name: (r.EVENT_NM || '').trim(),
+        content: (r.EVENT_CNTNT || '').trim(),
+        kind: r.SBTR_DD_SC_NM || '', // 휴업일 / 공휴일 / 해당없음
+        holiday: r.SBTR_DD_SC_NM === '휴업일' || r.SBTR_DD_SC_NM === '공휴일',
+        grades: grades.length && grades.length < exist ? grades : [], // 일부 학년만 해당할 때만
+      };
+    })
+    .filter((e) => {
+      const k = e.date + '|' + e.name;
+      if (!e.name || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+module.exports = { searchSchool, getMeals, getSchedule };

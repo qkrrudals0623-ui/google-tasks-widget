@@ -26,6 +26,8 @@ const defaults = {
   ttWindows: [], // 시간표 창: [{ id, bounds, mode: 'teacher'|'class', target }]
   ttDataDir: null, // 컴시간 알리미 데이터 폴더 (null = 자동 검색)
   meal: null, // 급식 창 설정 (mealDefaults 참고)
+  roster: null, // 명렬표 창 설정 { open, bounds } (학생 명단은 roster.json에 따로 저장)
+  calendar: null, // 학사일정 창 설정 { open, bounds } (학교는 settings.meal.school 공용, 일정은 calendar-cache.json)
   ttEnabled: true, // 설정 > 위젯 관리 > 시간표
   theme: 'system', // 'system' | 'light' | 'dark'
   font: 'suite', // FONTS 키
@@ -52,15 +54,33 @@ const mealDefaults = {
   apiKey: '',
   showAllergy: false,
 };
+// ---------- 안전한 JSON 저장 ----------
+// 갑자기 전원이 꺼져도 파일이 깨지지 않도록: 임시 파일에 쓰고 → 이전 파일은 .bak로 → 교체.
+// 읽을 때 본 파일이 깨졌으면 .bak에서 복구. (설정·위치·명렬표가 초기화되지 않게)
+function writeJsonSafe(file, obj, pretty = true) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, pretty ? 2 : 0));
+  try {
+    if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak');
+  } catch {}
+  fs.renameSync(tmp, file);
+}
+function readJsonSafe(file) {
+  for (const f of [file, file + '.bak']) {
+    try {
+      return JSON.parse(fs.readFileSync(f, 'utf8'));
+    } catch {}
+  }
+  return null;
+}
+
 let settings = { ...defaults };
 function loadSettings() {
-  try {
-    settings = { ...defaults, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
-  } catch {
-    settings = { ...defaults };
-  }
+  settings = { ...defaults, ...(readJsonSafe(settingsFile()) || {}) };
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
+  settings.roster = { open: false, bounds: null, ...settings.roster };
+  settings.calendar = { open: false, bounds: null, ...settings.calendar };
 }
 
 // 따로 쓰던 "급식 위젯"의 학교 설정을 처음 한 번 가져온다
@@ -82,9 +102,15 @@ function importOldMealSettings() {
 let saveTimer = null;
 function saveSettings() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
-  }, 300);
+  saveTimer = setTimeout(saveSettingsNow, 300);
+}
+// 종료·업데이트·PC 끄기 직전에는 기다리지 않고 바로 저장
+function saveSettingsNow() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  try {
+    writeJsonSafe(settingsFile(), settings);
+  } catch {}
 }
 
 function boundsVisible(b) {
@@ -335,7 +361,210 @@ function sendToMeal(channel, ...args) {
 
 const mealSettingsView = () => ({ ...settings.meal, alwaysOnTop: settings.alwaysOnTop });
 
-const allWindows = () => [win, mealWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
+// ---------- roster window (명렬표) ----------
+// 학생 명단(개인정보)은 이 PC의 userData\roster.json 에만 저장한다.
+let rosterWin = null;
+const rosterAlive = () => rosterWin && !rosterWin.isDestroyed();
+const rosterFile = () => path.join(app.getPath('userData'), 'roster.json');
+
+function loadRoster() {
+  return readJsonSafe(rosterFile()) || { title: '', students: [], checkDate: '' };
+}
+
+function saveRoster(data) {
+  const clean = {
+    title: String(data?.title || '').slice(0, 50),
+    checkDate: String(data?.checkDate || ''),
+    students: (Array.isArray(data?.students) ? data.students : []).slice(0, 500).map((s) => ({
+      no: String(s?.no || '').slice(0, 20),
+      name: String(s?.name || '').slice(0, 40),
+      checked: !!s?.checked,
+    })),
+  };
+  writeJsonSafe(rosterFile(), clean);
+}
+
+function createRosterWindow() {
+  let b = settings.roster.bounds;
+  if (!b || !boundsVisible(b)) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    b = { width: 260, height: 480, x: wa.x + wa.width - 960, y: wa.y + 20 };
+  }
+  rosterWin = new BrowserWindow({
+    ...b,
+    minWidth: 200,
+    minHeight: 200,
+    frame: false,
+    transparent: true,
+    resizable: true,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  rosterWin.loadFile(path.join(__dirname, 'renderer', 'roster.html'));
+  rosterWin.once('ready-to-show', () => rosterWin.showInactive());
+  const remember = () => {
+    if (rosterAlive() && !rosterWin.isMinimized()) {
+      settings.roster.bounds = rosterWin.getBounds();
+      saveSettings();
+    }
+  };
+  rosterWin.on('moved', remember);
+  rosterWin.on('resized', remember);
+  rosterWin.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      hideRoster();
+    }
+  });
+  rosterWin.on('closed', () => (rosterWin = null));
+}
+
+function showRoster() {
+  if (!rosterAlive()) createRosterWindow();
+  else {
+    rosterWin.show();
+    rosterWin.focus();
+  }
+  settings.roster.open = true;
+  saveSettings();
+  prefsChanged();
+}
+
+function hideRoster() {
+  if (rosterAlive()) rosterWin.hide();
+  settings.roster.open = false;
+  saveSettings();
+  prefsChanged();
+}
+
+// ---------- calendar window (NEIS 학사일정) ----------
+// 학교는 급식 창과 같은 settings.meal.school 을 쓴다.
+// 일정은 월 단위로 userData\calendar-cache.json 에 저장 → 12시간마다 갱신, 오프라인이면 저장본 표시
+let calWin = null;
+const calAlive = () => calWin && !calWin.isDestroyed();
+const CAL_TTL = 12 * 60 * 60 * 1000;
+const calCacheFile = () => path.join(app.getPath('userData'), 'calendar-cache.json');
+let calCache = null;
+const calInflight = new Map();
+
+function loadCalCache() {
+  if (!calCache) {
+    calCache = readJsonSafe(calCacheFile()) || {};
+  }
+  return calCache;
+}
+
+function saveCalCache() {
+  const keys = Object.keys(calCache);
+  if (keys.length > 48) {
+    keys.sort((a, b) => calCache[a].fetchedAt - calCache[b].fetchedAt);
+    for (const k of keys.slice(0, keys.length - 48)) delete calCache[k];
+  }
+  try {
+    writeJsonSafe(calCacheFile(), calCache, false);
+  } catch {}
+}
+
+// ym: 'YYYYMM' → { events, fetchedAt, stale, error }
+async function calMonth(ym, force) {
+  const s = settings.meal.school;
+  if (!s) throw new Error('학교를 먼저 선택해 주세요');
+  if (!/^\d{6}$/.test(ym)) throw new Error('잘못된 월');
+  const key = `${s.officeCode}-${s.schoolCode}:${ym}`;
+  const cache = loadCalCache();
+  const c = cache[key];
+  if (c && !force && Date.now() - c.fetchedAt < CAL_TTL) return { ...c, stale: false };
+  try {
+    if (!calInflight.has(key)) {
+      const last = new Date(+ym.slice(0, 4), +ym.slice(4, 6), 0).getDate();
+      calInflight.set(key, neis.getSchedule(s.officeCode, s.schoolCode, ym + '01', ym + String(last), settings.meal.apiKey)
+        .finally(() => calInflight.delete(key)));
+    }
+    const events = await calInflight.get(key);
+    cache[key] = { events, fetchedAt: Date.now() };
+    saveCalCache();
+    return { ...cache[key], stale: false };
+  } catch (e) {
+    if (!c) throw e;
+    const offline = e.name === 'TimeoutError' || /fetch failed|net::ERR_/.test(e.message);
+    return { ...c, stale: true, error: offline ? '인터넷 연결 없음' : String(e.message || e) };
+  }
+}
+
+function calDefaultBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { width: 320, height: 500, x: wa.x + wa.width - 1020, y: wa.y + 20 };
+}
+
+function createCalWindow() {
+  let b = settings.calendar.bounds;
+  if (!b || !boundsVisible(b)) b = calDefaultBounds();
+  calWin = new BrowserWindow({
+    ...b,
+    minWidth: 240,
+    minHeight: 260,
+    frame: false,
+    transparent: true,
+    resizable: true,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  calWin.loadFile(path.join(__dirname, 'renderer', 'calendar.html'));
+  calWin.once('ready-to-show', () => calWin.showInactive());
+  const remember = () => {
+    if (calAlive() && !calWin.isMinimized()) {
+      settings.calendar.bounds = calWin.getBounds();
+      saveSettings();
+    }
+  };
+  calWin.on('moved', remember);
+  calWin.on('resized', remember);
+  calWin.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      hideCal();
+    }
+  });
+  calWin.on('closed', () => (calWin = null));
+}
+
+function showCal() {
+  if (!calAlive()) createCalWindow();
+  else {
+    calWin.show();
+    calWin.focus();
+  }
+  settings.calendar.open = true;
+  saveSettings();
+  prefsChanged();
+}
+
+function hideCal() {
+  if (calAlive()) calWin.hide();
+  settings.calendar.open = false;
+  saveSettings();
+  prefsChanged();
+}
+
+function sendToCal(channel, ...args) {
+  if (calAlive() && !calWin.webContents.isLoading()) calWin.webContents.send(channel, ...args);
+}
+
+const calSettingsView = () => ({ school: settings.meal.school, alwaysOnTop: settings.alwaysOnTop });
+
+const allWindows = () => [win, mealWin, rosterWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
 function toggleWindow() {
   if (!win) return;
@@ -447,6 +676,7 @@ async function checkForUpdates() {
 function installUpdate() {
   if (!autoUpdater || !updateReady) return;
   app.isQuitting = true;
+  saveSettingsNow();
   autoUpdater.quitAndInstall(true, true); // silent install, then relaunch
 }
 
@@ -481,6 +711,7 @@ function buildTrayMenu() {
         click: () => {
           win?.webContents.send('refresh');
           sendToMeal('meal-refresh');
+          sendToCal('cal-refresh');
         },
       },
       { label: '⚙ 설정', click: openSettings },
@@ -490,6 +721,18 @@ function buildTrayMenu() {
         type: 'checkbox',
         checked: settings.meal.open,
         click: (item) => (item.checked ? showMeal() : hideMeal()),
+      },
+      {
+        label: '🗓 학사일정',
+        type: 'checkbox',
+        checked: settings.calendar.open,
+        click: (item) => (item.checked ? showCal() : hideCal()),
+      },
+      {
+        label: '📋 명렬표',
+        type: 'checkbox',
+        checked: settings.roster.open,
+        click: (item) => (item.checked ? showRoster() : hideRoster()),
       },
       {
         label: '📅 시간표',
@@ -623,7 +866,10 @@ function registerIpc() {
     if (['school', 'showAllergy', 'apiKey'].includes(key)) {
       settings.meal[key] = value;
       saveSettings();
-      if (key === 'school') buildTrayMenu();
+      if (key === 'school') {
+        buildTrayMenu();
+        sendToCal('cal-settings-changed', calSettingsView());
+      }
     }
   }));
   ipcMain.handle('meal-search-school', wrap((name) => neis.searchSchool(name, settings.meal.apiKey)));
@@ -633,6 +879,23 @@ function registerIpc() {
     return neis.getMeals(s.officeCode, s.schoolCode, date, settings.meal.apiKey);
   }));
   ipcMain.on('meal-hide', () => hideMeal());
+
+  // 학사일정
+  ipcMain.handle('cal-settings', wrap(async () => calSettingsView()));
+  ipcMain.handle('cal-month', wrap((ym, force) => calMonth(String(ym), !!force)));
+  ipcMain.handle('cal-search-school', wrap((name) => neis.searchSchool(name, settings.meal.apiKey)));
+  ipcMain.handle('cal-set-school', wrap(async (school) => {
+    settings.meal.school = school; // 급식 창과 같은 학교
+    saveSettings();
+    buildTrayMenu();
+    sendToMeal('meal-settings-changed', mealSettingsView());
+  }));
+  ipcMain.on('cal-hide', () => hideCal());
+
+  // 명렬표
+  ipcMain.handle('roster-load', wrap(async () => ({ ...loadRoster(), alwaysOnTop: settings.alwaysOnTop })));
+  ipcMain.handle('roster-save', wrap(async (data) => saveRoster(data)));
+  ipcMain.on('roster-hide', () => hideRoster());
 
   // 설정
   ipcMain.handle('theme', () => effectiveTheme());
@@ -654,11 +917,15 @@ function registerIpc() {
     alwaysOnTop: settings.alwaysOnTop,
     autoStart: isAutoStart(),
     mealOn: settings.meal.open,
+    rosterOn: settings.roster.open,
+    calOn: settings.calendar.open,
     ttOn: ttOn(),
     version: app.getVersion(),
   })));
   ipcMain.handle('set-widget', wrap(async (name, on) => {
     if (name === 'meal') on ? showMeal() : hideMeal();
+    if (name === 'roster') on ? showRoster() : hideRoster();
+    if (name === 'calendar') on ? showCal() : hideCal();
     if (name === 'timetable') setTimetableEnabled(on);
     if (name === 'timetable-add') addTimetable();
   }));
@@ -688,6 +955,8 @@ app.whenReady().then(() => {
   createWindow();
   if (settings.ttEnabled) for (const c of settings.ttWindows) openTimetable(c);
   if (settings.meal.open) createMealWindow();
+  if (settings.roster.open) createRosterWindow();
+  if (settings.calendar.open) createCalWindow();
   watchTimetableFiles();
   createTray();
   setupAutoUpdate();
@@ -695,6 +964,15 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   app.isQuitting = true;
+  saveSettingsNow();
+});
+
+// Windows 종료·재시작·로그오프 때도 바로 저장 (이때는 before-quit이 안 올 수 있음)
+app.whenReady().then(() => {
+  const { powerMonitor } = require('electron');
+  powerMonitor.on('shutdown', saveSettingsNow);
+  powerMonitor.on('suspend', saveSettingsNow);
+  win?.on('session-end', saveSettingsNow);
 });
 
 app.on('window-all-closed', (e) => e.preventDefault());

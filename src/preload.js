@@ -87,3 +87,25 @@ contextBridge.exposeInMainWorld('meal', {
   onChangeSchool: (cb) => ipcRenderer.on('meal-change-school', cb),
   onSettingsChanged: (cb) => ipcRenderer.on('meal-settings-changed', (_e, s) => cb(s)),
 });
+
+// 학사일정 창 (src/renderer/calendar.js) 전용 API
+contextBridge.exposeInMainWorld('cal', {
+  settings: () => ipcRenderer.invoke('cal-settings'),
+  month: (ym, force) => ipcRenderer.invoke('cal-month', ym, force),
+  searchSchool: (name) => ipcRenderer.invoke('cal-search-school', name),
+  setSchool: (school) => ipcRenderer.invoke('cal-set-school', school),
+  hide: () => ipcRenderer.send('cal-hide'),
+  setPinned: (on) => ipcRenderer.invoke('set-pinned', on),
+  onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
+  onRefresh: (cb) => ipcRenderer.on('cal-refresh', cb),
+  onSettingsChanged: (cb) => ipcRenderer.on('cal-settings-changed', (_e, s) => cb(s)),
+});
+
+// 명렬표 창 (src/renderer/roster.js) 전용 API
+contextBridge.exposeInMainWorld('roster', {
+  load: () => ipcRenderer.invoke('roster-load'),
+  save: (data) => ipcRenderer.invoke('roster-save', data),
+  hide: () => ipcRenderer.send('roster-hide'),
+  setPinned: (on) => ipcRenderer.invoke('set-pinned', on),
+  onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
+});

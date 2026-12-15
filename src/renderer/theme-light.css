@@ -91,3 +91,50 @@ html[data-theme="light"] body:has(.school) button.icon.on { color: #e8710a; back
 html[data-theme="light"] body:has(.school) #btnPin.on { background: rgba(242, 132, 36, 0.18); }
 
 html[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.18); }
+
+/* 명렬표 (초록 강조색) */
+html[data-theme="light"] body.roster .titlebar { background: rgba(52, 168, 83, 0.13); }
+html[data-theme="light"] .roster-title { color: #202124; }
+html[data-theme="light"] .roster-title:hover { background: rgba(0, 0, 0, 0.06); }
+html[data-theme="light"] body.roster button.icon.on { color: #188038; background: rgba(52, 168, 83, 0.14); }
+html[data-theme="light"] body.roster #btnPin.on { background: rgba(52, 168, 83, 0.18); }
+html[data-theme="light"] body.roster button.link { color: #188038; }
+html[data-theme="light"] .student { border-bottom-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] .student:hover { background: rgba(0, 0, 0, 0.045); }
+html[data-theme="light"] .student .no { color: #5f6368; }
+html[data-theme="light"] .add-row input,
+html[data-theme="light"] input.text,
+html[data-theme="light"] body.roster textarea { background: #fff; border-color: rgba(0, 0, 0, 0.18); color: #202124; }
+html[data-theme="light"] .field-label { color: #3c4043; }
+
+/* 학사일정 (초록 강조색) */
+html[data-theme="light"] body.cal .titlebar { background: rgba(30, 142, 62, 0.12); }
+html[data-theme="light"] .cal-school { color: #202124; }
+html[data-theme="light"] .cal-school:hover,
+html[data-theme="light"] .month:hover,
+html[data-theme="light"] .day:hover,
+html[data-theme="light"] .event:hover { background: rgba(0, 0, 0, 0.05); }
+html[data-theme="light"] body.cal button.link { color: #188038; }
+html[data-theme="light"] body.cal #btnPin.on { background: rgba(30, 142, 62, 0.16); }
+html[data-theme="light"] body.cal .search input:focus { border-color: #188038; }
+html[data-theme="light"] .month { color: #202124; }
+html[data-theme="light"] .weekdays span { color: #5f6368; }
+html[data-theme="light"] .weekdays .sun,
+html[data-theme="light"] .weekdays .sat,
+html[data-theme="light"] .day.red .num,
+html[data-theme="light"] .day .ev.red,
+html[data-theme="light"] .event .what.red { color: #d93025; }
+html[data-theme="light"] .day.today .num { background: #188038; color: #fff; }
+html[data-theme="light"] .day.today.red .num { background: #d93025; color: #fff; }
+html[data-theme="light"] .day.selected { border-color: #188038; background: rgba(30, 142, 62, 0.1); }
+html[data-theme="light"] .dot { background: #188038; }
+html[data-theme="light"] .dot.red { background: #d93025; }
+html[data-theme="light"] .day .ev,
+html[data-theme="light"] .list-head { color: #3c4043; }
+html[data-theme="light"] .list-head { border-top-color: rgba(0, 0, 0, 0.1); }
+html[data-theme="light"] .event { border-bottom-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] .event .when,
+html[data-theme="light"] .event .sub { color: #5f6368; }
+html[data-theme="light"] .tag { border-color: rgba(0, 0, 0, 0.18); color: #5f6368; }
+html[data-theme="light"] .dday { color: #188038; }
+html[data-theme="light"] .dday.now { color: #202124; }

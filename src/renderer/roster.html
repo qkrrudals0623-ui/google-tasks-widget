@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>명렬표</title>
+  <link rel="stylesheet" href="roster.css" />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="theme-light.css" />
+  <link rel="stylesheet" href="theme-dark.css" />
+</head>
+<body class="roster">
+  <div class="card">
+    <header class="titlebar">
+      <div id="rosterTitle" class="roster-title" title="반 이름 바꾸기">📋 명렬표</div>
+      <div class="actions">
+        <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
+        <button id="btnEdit" class="icon" title="명단 편집 (붙여넣기)">✎</button>
+        <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
+      </div>
+    </header>
+
+    <!-- 명단 -->
+    <section id="viewList" class="view hidden">
+      <div class="checkbar">
+        <span id="checkCount" class="muted"></span>
+        <button id="btnClearChecks" class="link" type="button">체크 모두 지우기</button>
+      </div>
+      <ul id="studentList" class="students"></ul>
+      <div id="emptyMsg" class="muted center hidden">
+        아직 학생이 없어요.<br />위의 ✎ 를 눌러 명단을 붙여넣거나<br />아래에서 한 명씩 추가하세요.
+      </div>
+      <form id="addForm" class="add-row">
+        <input id="addNo" type="text" placeholder="학번" autocomplete="off" />
+        <input id="addName" type="text" placeholder="이름" autocomplete="off" />
+        <button class="primary" type="submit">추가</button>
+      </form>
+    </section>
+
+    <!-- 편집 (붙여넣기) -->
+    <section id="viewEdit" class="view hidden">
+      <label class="field-label" for="titleInput">반 이름</label>
+      <input id="titleInput" class="text" type="text" placeholder="예: 1학년 1반" autocomplete="off" />
+      <label class="field-label" for="pasteBox">명단 (한 줄에 한 명: 학번 이름)</label>
+      <textarea id="pasteBox" spellcheck="false" placeholder="10101	홍길동&#10;10102	김철수&#10;&#10;엑셀·나이스에서 학번과 이름 칸을 복사해 그대로 붙여넣으세요."></textarea>
+      <p id="parseMsg" class="muted"></p>
+      <div class="edit-actions">
+        <button id="btnCancelEdit" class="link" type="button">← 취소</button>
+        <button id="btnSaveEdit" class="primary" type="button">저장</button>
+      </div>
+    </section>
+
+    <footer>
+      <span id="statusMsg" class="muted"></span>
+    </footer>
+  </div>
+  <script src="roster.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>학사일정</title>
+  <link rel="stylesheet" href="calendar.css" />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="theme-light.css" />
+  <link rel="stylesheet" href="theme-dark.css" />
+</head>
+<body class="cal">
+  <div class="card">
+    <header class="titlebar">
+      <div id="schoolName" class="cal-school" title="클릭하여 학교 변경">🗓 학사일정</div>
+      <div class="actions">
+        <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
+        <button id="btnRefresh" class="icon" title="새로고침">⟳</button>
+        <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
+      </div>
+    </header>
+
+    <!-- 학교 선택 (급식 창과 같은 학교를 씀) -->
+    <section id="viewSchool" class="view hidden">
+      <h3>학교 선택</h3>
+      <p class="muted">급식 창과 같은 학교로 함께 바뀝니다.</p>
+      <form id="searchForm" class="search">
+        <input id="searchInput" type="text" placeholder="학교 이름 (예: 창원중앙고)" autocomplete="off" />
+        <button class="primary" type="submit">검색</button>
+      </form>
+      <ul id="schoolList" class="schools"></ul>
+      <p id="searchMsg" class="muted"></p>
+      <button id="btnCancelSchool" class="link hidden">← 취소</button>
+    </section>
+
+    <!-- 달력 + 목록 -->
+    <section id="viewCal" class="view hidden">
+      <div class="monthbar">
+        <button id="btnPrev" class="icon" title="이전 달">◀</button>
+        <button id="monthLabel" class="month" title="클릭하여 이번 달로"></button>
+        <button id="btnNext" class="icon" title="다음 달">▶</button>
+      </div>
+      <div class="weekdays">
+        <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+      </div>
+      <div id="grid" class="grid"></div>
+      <div class="list-head">
+        <span id="listTitle"></span>
+        <button id="btnListBack" class="link hidden" type="button">다가오는 일정 ↩</button>
+      </div>
+      <ul id="list" class="events"></ul>
+    </section>
+
+    <footer>
+      <span id="statusMsg" class="muted"></span>
+    </footer>
+  </div>
+  <script src="calendar.js"></script>
+</body>
+</html>
