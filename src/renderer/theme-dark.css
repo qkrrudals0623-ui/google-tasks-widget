@@ -1,0 +1,59 @@
+/* 다크 테마: 무채색(그레이 톤). 빨강(지난 마감·주말·휴일)만 경고색으로 남김 */
+html[data-theme="dark"] body { color: #ececec; }
+html[data-theme="dark"] .muted { color: #9a9a9a; }
+html[data-theme="dark"] .card {
+  background: rgba(30, 30, 30, 0.95);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5);
+}
+html[data-theme="dark"] .titlebar,
+html[data-theme="dark"] .titlebar:has(.school) { background: rgba(255, 255, 255, 0.06); }
+html[data-theme="dark"] #listSelect option,
+html[data-theme="dark"] #who option,
+html[data-theme="dark"] #who optgroup { background: #2b2b2b; color: #ececec; }
+html[data-theme="dark"] button.icon { color: #b5b5b5; }
+html[data-theme="dark"] button.icon:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+html[data-theme="dark"] button.icon.on { color: #fff; background: rgba(255, 255, 255, 0.12); }
+html[data-theme="dark"] #btnPin.on { background: rgba(255, 255, 255, 0.16); }
+html[data-theme="dark"] button.link { color: #d6d6d6; text-decoration: underline; text-underline-offset: 2px; }
+html[data-theme="dark"] button.link:hover { color: #fff; }
+html[data-theme="dark"] button.primary { background: #ececec; color: #1e1e1e; }
+html[data-theme="dark"] button.primary:hover { background: #fff; }
+
+/* 할 일 */
+html[data-theme="dark"] .add input,
+html[data-theme="dark"] .search input { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); }
+html[data-theme="dark"] .add input:focus,
+html[data-theme="dark"] .search input:focus { border-color: #bdbdbd; }
+html[data-theme="dark"] .check { border-color: #8a8a8a; }
+html[data-theme="dark"] .check:hover { border-color: #fff; color: #fff; }
+html[data-theme="dark"] .done .check { background: #cfcfcf; border-color: #cfcfcf; color: #1e1e1e; }
+html[data-theme="dark"] .title-edit { border-color: #bdbdbd; }
+html[data-theme="dark"] .due { border-color: rgba(255, 255, 255, 0.18); color: #c4c4c4; }
+html[data-theme="dark"] .due.today { color: #fff; border-color: #fff; }
+html[data-theme="dark"] .task.open .notes { color: #c4c4c4; }
+
+/* 설정 */
+html[data-theme="dark"] #settingsTitle { color: #fff; }
+html[data-theme="dark"] .set-head { color: #a8a8a8; }
+html[data-theme="dark"] .set-row input { accent-color: #d0d0d0; }
+html[data-theme="dark"] .seg button { color: #c4c4c4; }
+html[data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.14); border-color: #d0d0d0; color: #fff; }
+
+/* 시간표 */
+html[data-theme="dark"] .tt th,
+html[data-theme="dark"] .tt td.p { color: #9a9a9a; }
+html[data-theme="dark"] .tt th.today { color: #fff; }
+html[data-theme="dark"] .tt td.c.today { background: rgba(255, 255, 255, 0.14); }
+html[data-theme="dark"] .tt .s { color: #ececec; }
+html[data-theme="dark"] .tt .t { color: #b5b5b5; }
+html[data-theme="dark"] button.week.other { color: #fff; text-decoration: underline; }
+
+/* 급식 */
+html[data-theme="dark"] .date.today { color: #fff; }
+html[data-theme="dark"] .tab { color: #b5b5b5; }
+html[data-theme="dark"] .tab.on,
+html[data-theme="dark"] .tab.single { background: rgba(255, 255, 255, 0.14); border-color: #d0d0d0; color: #fff; }
+html[data-theme="dark"] .dish::before { color: #9a9a9a; }
+html[data-theme="dark"] body:has(.school) button.icon.on { color: #fff; background: rgba(255, 255, 255, 0.12); }
+html[data-theme="dark"] body:has(.school) #btnPin.on { background: rgba(255, 255, 255, 0.16); }
