@@ -1,0 +1,32 @@
+# GitHub Releases에 최신 10개 버전만 남기고 오래된 것은 지운다 (태그도 함께).
+# 배포(Release)가 끝날 때마다 자동 실행. 이 파일을 고쳐 올릴 때도 한 번 실행.
+name: Prune old releases
+
+on:
+  workflow_run:
+    workflows: ['Release']
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/prune-releases.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      KEEP: 10
+    steps:
+      - name: Delete releases beyond the newest ${{ env.KEEP }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 200 --json tagName,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[env.KEEP|tonumber:] | .[].tagName' > old.txt
+          echo "삭제 대상:"; cat old.txt
+          while read -r tag; do
+            [ -n "$tag" ] && gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done < old.txt
+          echo "남은 버전:"; gh release list --repo "$GITHUB_REPOSITORY" --limit 20
