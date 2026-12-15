@@ -425,8 +425,23 @@ function renderMsg(s) {
   $('msgBox').classList.toggle('hidden', !s.enabled);
   for (const b of $('msgToolSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tool === s.tool);
   for (const [k, id] of Object.entries(MSG_FIELDS)) if (document.activeElement !== $(id)) $(id).value = s.profile?.[k] || '';
+  // AI 설치 여부
+  const names = { claude: 'Claude Code', codex: 'Codex' };
+  const has = s.cli?.[s.tool];
+  $('msgCliMsg').textContent = has
+    ? `✅ ${names[s.tool]}가 설치되어 있어요`
+    : `❌ ${names[s.tool]}가 이 PC에 없어요. 설치하고 로그인한 뒤 사용하세요.` +
+      (s.cli?.[s.tool === 'claude' ? 'codex' : 'claude'] ? ` (${names[s.tool === 'claude' ? 'codex' : 'claude']}는 설치되어 있어요)` : '');
+  $('optMsgAuto').checked = s.aiAuto;
+  $('btnMsgRunAI').disabled = !has || s.aiRunning;
+  $('btnMsgRunAI').textContent = s.aiRunning ? '⏳ 분류 중…' : '▶ 지금 분류하기';
+
   const lines = [];
   lines.push(s.running ? `🟢 수집 중 · 이번 달 ${s.count}건` : `⚪ 수집기 꺼짐 · 이번 달 ${s.count}건`);
+  if (s.aiRunning) lines.push(`🤖 ${names[s.tool]}로 분류하는 중…`);
+  else if (s.aiLast?.at) lines.push(s.aiLast.ok
+    ? `🤖 마지막 분류 ${fmtTime(s.aiLast.at)} ✅`
+    : `🤖 분류 실패 (${fmtTime(s.aiLast.at)}): ${s.aiLast.error}`);
   if (!s.loggedIn) lines.push('⚠ Google 로그인 후에 할 일로 보낼 수 있어요');
   const l = s.last;
   if (l?.error) lines.push(`⚠ 보내기 실패 (${fmtTime(l.at)}): ${l.error}`);
@@ -466,6 +481,20 @@ $('btnMsgPrompt').onclick = async () => {
   setStatus(r.ok ? `프롬프트를 복사했어요. ${tool}에 붙여넣으세요.` : '⚠ ' + r.error);
 };
 $('btnMsgFolder').onclick = () => window.gt.msgOpenFolder();
+$('optMsgAuto').onchange = async (e) => {
+  const r = await window.gt.msgSet({ aiAuto: e.target.checked });
+  if (r.ok) renderMsg(r.data);
+};
+$('btnMsgRunAI').onclick = async () => {
+  const profile = {};
+  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
+  await window.gt.msgSet({ profile });
+  $('btnMsgRunAI').disabled = true;
+  $('btnMsgRunAI').textContent = '⏳ 분류 중…';
+  const r = await window.gt.msgRunAI();
+  if (r.ok) renderMsg(r.data);
+  else setStatus('⚠ ' + r.error);
+};
 $('btnMsgSync').onclick = async () => {
   $('btnMsgSync').disabled = true;
   const r = await window.gt.msgSync();

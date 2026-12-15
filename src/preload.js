@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('gt', {
   msgCopyPrompt: () => ipcRenderer.invoke('msg-copy-prompt'),
   msgOpenFolder: () => ipcRenderer.invoke('msg-open-folder'),
   msgSync: () => ipcRenderer.invoke('msg-sync'),
+  msgRunAI: () => ipcRenderer.invoke('msg-run-ai'),
   onMsgChanged: (cb) => ipcRenderer.on('msg-changed', cb),
   setFont: (key) => ipcRenderer.invoke('set-font', key),
   setAutoStart: (on) => ipcRenderer.invoke('set-autostart', on),

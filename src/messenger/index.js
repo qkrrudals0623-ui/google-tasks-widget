@@ -51,8 +51,88 @@ function collectedCount(dir) {
   }
 }
 
+// ---------- 2-A) AI 자동 실행 (PC에 설치된 Claude Code / Codex CLI 사용) ----------
+const { execFileSync } = require('child_process');
+const home = process.env.USERPROFILE || '';
+const CLI_CANDIDATES = {
+  claude: [
+    path.join(home, '.local', 'bin', 'claude.exe'),
+    path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'),
+  ],
+  codex: [
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'OpenAI', 'Codex', 'bin', 'codex.exe'),
+    path.join(process.env.APPDATA || '', 'npm', 'codex.cmd'),
+  ],
+};
+
+const cliCache = {}; // tool -> { at, path }
+function findCli(tool) {
+  const c = cliCache[tool];
+  if (c && Date.now() - c.at < 60 * 1000) return c.path;
+  let found = null;
+  for (const p of CLI_CANDIDATES[tool] || []) if (p && fs.existsSync(p)) { found = p; break; }
+  if (!found) {
+    try {
+      const out = execFileSync('where.exe', [tool], { windowsHide: true, timeout: 5000, encoding: 'utf8' });
+      found = out.split(/\r?\n/).map((s) => s.trim()).find((s) => /\.(exe|cmd)$/i.test(s)) || null;
+    } catch {}
+  }
+  cliCache[tool] = { at: Date.now(), path: found };
+  return found;
+}
+
+// 쪽지 파일이 바뀌었는지 확인용 서명 (새 쪽지가 없으면 AI를 돌리지 않음)
+function messagesSignature(dir) {
+  try {
+    return fs.readdirSync(dir)
+      .filter((n) => /^messages_\d{6}\.txt$/.test(n))
+      .map((n) => `${n}:${fs.statSync(path.join(dir, n)).size}`)
+      .join('|');
+  } catch {
+    return '';
+  }
+}
+
+let aiChild = null;
+const aiRunning = () => !!aiChild;
+
+// 프롬프트를 stdin으로 넘겨 창 없이 실행. 쪽지 폴더 안의 파일 읽기/쓰기만 허용.
+function runAI(tool, dir, prompt, { timeoutMs = 15 * 60 * 1000 } = {}) {
+  return new Promise((resolve) => {
+    if (aiChild) return resolve({ ok: false, error: '이미 분류 중이에요' });
+    const cli = findCli(tool);
+    if (!cli) return resolve({ ok: false, error: `${tool === 'codex' ? 'Codex' : 'Claude Code'}가 이 PC에 설치되어 있지 않아요` });
+    const args = tool === 'codex'
+      ? ['exec', '--skip-git-repo-check', '-s', 'workspace-write', '-C', dir]
+      : ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Write,Edit,Glob,Grep'];
+    let out = '';
+    const keep = (b) => { out = (out + b.toString()).slice(-20000); };
+    const child = spawn(cli, args, { cwd: dir, windowsHide: true, shell: /\.cmd$/i.test(cli) });
+    aiChild = child;
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    child.on('error', (e) => keep(String(e)));
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      aiChild = null;
+      try {
+        fs.writeFileSync(path.join(dir, 'ai-log.txt'),
+          `[${new Date().toLocaleString('ko-KR')}] ${tool} 종료 코드 ${code}\r\n\r\n${out}`);
+      } catch {}
+      const lastLine = out.trim().split(/\r?\n/).filter(Boolean).pop() || '';
+      resolve(code === 0 ? { ok: true, message: lastLine.slice(0, 200) } : { ok: false, error: `종료 코드 ${code} (ai-log.txt 참고)` });
+    });
+    child.stdin.end(prompt);
+  });
+}
+
+function stopAI() {
+  if (aiChild) try { aiChild.kill(); } catch {}
+}
+
 // ---------- 2) 프롬프트 ----------
-function buildPrompt(dir, profile = {}, tool = 'claude') {
+function buildPrompt(dir, profile = {}, tool = 'claude', auto = false) {
   const p = profile;
   const me = [
     p.name && `- 이름: ${p.name}`,
@@ -62,7 +142,7 @@ function buildPrompt(dir, profile = {}, tool = 'claude') {
     p.classes && `- 수업 들어가는 반: ${p.classes}`,
   ].filter(Boolean).join('\n') || '- (설정에 내 정보를 적으면 더 정확해집니다)';
   const tt = (p.timetable || '').trim();
-  const repeat = tool === 'codex'
+  const repeat = auto ? '(이 작업은 위젯이 자동으로 실행했습니다. 한 번만 처리하고 끝내세요.)' : tool === 'codex'
     ? '이 작업을 평일 2시간마다 반복하려면 Codex의 자동 실행(예약) 기능에 이 프롬프트를 등록하세요.'
     : '이 작업을 평일 2시간마다 반복하려면 Claude Code에서 `/loop 2h` 뒤에 이 프롬프트를 붙여 실행하거나, `/schedule`로 예약하세요.';
 
@@ -230,4 +310,7 @@ async function sync(dir, api) {
   }
 }
 
-module.exports = { startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS };
+module.exports = {
+  startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS,
+  findCli, runAI, stopAI, aiRunning, messagesSignature,
+};

@@ -83,7 +83,13 @@ function loadSettings() {
   settings.roster = { open: false, bounds: null, ...settings.roster };
   settings.calendar = { open: false, bounds: null, ...settings.calendar };
   // 📨 메신저 쪽지 수집 (원하는 사람만 켬) — enabled, dir, tool('claude'|'codex'), profile, last
-  settings.messenger = { enabled: false, dir: null, tool: 'claude', profile: {}, last: null, ...settings.messenger };
+  settings.messenger = {
+    enabled: false, dir: null, tool: 'claude', profile: {}, last: null,
+    aiAuto: true, // 2시간마다 PC의 Claude Code / Codex로 자동 분류 (방법 A)
+    aiLast: null, // { at, ok, message|error }
+    aiSig: '', // 마지막으로 분류한 쪽지 파일 상태 (새 쪽지가 없으면 건너뜀)
+    ...settings.messenger,
+  };
 }
 
 // 따로 쓰던 "급식 위젯"의 학교 설정을 처음 한 번 가져온다
@@ -964,6 +970,7 @@ function registerIpc() {
     const m = settings.messenger;
     if (patch && typeof patch === 'object') {
       if ('tool' in patch && ['claude', 'codex'].includes(patch.tool)) m.tool = patch.tool;
+      if ('aiAuto' in patch) m.aiAuto = !!patch.aiAuto;
       if ('profile' in patch && patch.profile && typeof patch.profile === 'object') {
         const p = {};
         for (const k of ['name', 'homeroom', 'subject', 'duties', 'classes', 'timetable'])
@@ -992,6 +999,10 @@ function registerIpc() {
     await syncMessenger();
     return msgState();
   }));
+  ipcMain.handle('msg-run-ai', wrap(async () => {
+    await runMessengerAI(true);
+    return msgState();
+  }));
 }
 
 // ---------- 📨 messenger ----------
@@ -1011,7 +1022,36 @@ function msgState() {
     count: messenger.collectedCount(msgDir()),
     last: m.last,
     loggedIn: auth.isLoggedIn(),
+    aiAuto: m.aiAuto,
+    aiLast: m.aiLast,
+    aiRunning: messenger.aiRunning(),
+    cli: { claude: !!messenger.findCli('claude'), codex: !!messenger.findCli('codex') },
   };
+}
+
+// 방법 A: PC에 설치된 Claude Code / Codex를 창 없이 실행해 쪽지를 분류 → 끝나면 Google Tasks로 보내기
+// 자동 실행: 평일 8~19시, 2시간 간격, 새 쪽지가 있을 때만
+async function runMessengerAI(manual = false) {
+  const m = settings.messenger;
+  if (!m.enabled || messenger.aiRunning()) return;
+  const dir = msgDir();
+  const sig = messenger.messagesSignature(dir);
+  if (!manual) {
+    const now = new Date();
+    const day = now.getDay();
+    const h = now.getHours();
+    if (!m.aiAuto || day === 0 || day === 6 || h < 8 || h >= 19) return;
+    if (m.aiLast?.at && now - new Date(m.aiLast.at) < 2 * 60 * 60 * 1000 - 60 * 1000) return;
+    if (!sig || sig === m.aiSig) return; // 새 쪽지 없음
+  }
+  win?.webContents.send('msg-changed'); // "분류 중" 표시
+  const prompt = messenger.buildPrompt(dir, m.profile, m.tool, true);
+  const r = await messenger.runAI(m.tool, dir, prompt);
+  m.aiLast = { at: new Date().toISOString(), ...r };
+  if (r.ok) m.aiSig = sig;
+  saveSettings();
+  win?.webContents.send('msg-changed');
+  if (r.ok) await syncMessenger();
 }
 
 async function syncMessenger() {
@@ -1033,7 +1073,10 @@ function startMessenger() {
   fs.mkdirSync(path.join(dir, 'summary'), { recursive: true });
   messenger.startCollector(dir);
   clearInterval(msgTimer);
-  msgTimer = setInterval(syncMessenger, 10 * 60 * 1000);
+  msgTimer = setInterval(() => {
+    syncMessenger();
+    runMessengerAI(false);
+  }, 10 * 60 * 1000);
   // AI가 summary JSON을 쓰면 곧바로 반영
   try {
     msgWatcher?.close();
@@ -1047,6 +1090,7 @@ function startMessenger() {
 
 function stopMessenger() {
   messenger.stopCollector();
+  messenger.stopAI();
   clearInterval(msgTimer);
   msgTimer = null;
   try { msgWatcher?.close(); } catch {}

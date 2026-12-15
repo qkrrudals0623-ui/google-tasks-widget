@@ -118,21 +118,26 @@
             <input id="msgClasses" placeholder="수업 들어가는 반 (예: 3학년 1~8반)" />
             <textarea id="msgTimetable" rows="3" placeholder="시간표 (선택, 자유롭게)"></textarea>
           </div>
-          <div class="msg-step">② 분류할 AI</div>
+          <div class="msg-step">② 분류할 AI <span class="muted">(이 PC에 설치된 것 중 하나)</span></div>
           <div class="seg" id="msgToolSeg">
-            <button data-tool="claude" type="button">Claude</button>
+            <button data-tool="claude" type="button">Claude Code</button>
             <button data-tool="codex" type="button">Codex</button>
           </div>
-          <div class="msg-step">③ 프롬프트를 복사해 AI에 붙여넣기</div>
+          <div id="msgCliMsg" class="muted msg-cli"></div>
+          <div class="msg-step">③ 자동 분류</div>
+          <label class="set-row">
+            <input type="checkbox" id="optMsgAuto" />
+            <span>2시간마다 자동으로 분류 <span class="muted">(평일 8~19시, 새 쪽지가 있을 때만)</span></span>
+          </label>
           <div class="msg-actions">
-            <button id="btnMsgPrompt" class="primary" type="button">📋 프롬프트 복사</button>
+            <button id="btnMsgRunAI" class="primary" type="button">▶ 지금 분류하기</button>
             <button id="btnMsgFolder" class="link" type="button">수집 폴더 열기</button>
-            <button id="btnMsgSync" class="link" type="button">지금 할 일로 보내기</button>
+            <button id="btnMsgPrompt" class="link" type="button">프롬프트 복사</button>
           </div>
           <div class="muted msg-help">
-            AI가 분류 결과(summary 폴더)를 쓰면 위젯이 자동으로 Google Tasks의
-            「메신저 쪽지·들어야 할 연수·연수 안내·공문」 목록에 넣어요. 쪽지 내용은 이 PC와 내 Google Tasks,
-            그리고 내가 고른 AI에만 전달돼요.
+            위젯이 AI를 창 없이 실행해 쪽지를 분류하고, 결과를 Google Tasks의
+            「메신저 쪽지·들어야 할 연수·연수 안내·공문」 목록에 자동으로 넣어요.
+            AI는 쪽지 폴더 안의 파일만 읽고 써요. 쪽지 내용은 이 PC, 내 Google Tasks, 내가 고른 AI에만 전달돼요.
           </div>
         </div>
       </div>
