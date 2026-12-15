@@ -1,0 +1,43 @@
+/* 선택 가능한 글꼴 (설정 > 글꼴). 모두 임베딩 허용 라이선스, 출처: 눈누(noonnu.cc)
+   - 굵기는 보통(≤599)·굵게(≥600) 두 파일로 매핑, 가변 글꼴은 한 파일로 전 범위
+   - 실제 적용 글꼴은 preload.js가 <html style="--app-font: ..."> 로 지정 */
+
+/* 스위트 SUITE — SUNN YOUN, SIL OFL */
+@font-face { font-family: "W-SUITE"; font-weight: 100 599; src: url("fonts/suite/SUITE-Regular.woff2") format("woff2"); }
+@font-face { font-family: "W-SUITE"; font-weight: 600 900; src: url("fonts/suite/SUITE-Bold.woff2") format("woff2"); }
+
+/* 프리텐다드 Pretendard — 길형진, SIL OFL */
+@font-face { font-family: "W-Pretendard"; font-weight: 100 599; src: url("fonts/pretendard/Pretendard-Regular.woff2") format("woff2"); }
+@font-face { font-family: "W-Pretendard"; font-weight: 600 900; src: url("fonts/pretendard/Pretendard-Bold.woff2") format("woff2"); }
+
+/* 지마켓 산스 — G마켓 */
+@font-face { font-family: "W-Gmarket"; font-weight: 100 399; src: url("fonts/GmarketSansTTFLight.ttf"); }
+@font-face { font-family: "W-Gmarket"; font-weight: 400 599; src: url("fonts/GmarketSansTTFMedium.ttf"); }
+@font-face { font-family: "W-Gmarket"; font-weight: 600 900; src: url("fonts/GmarketSansTTFBold.ttf"); }
+
+/* 페이퍼로지 Paperlogy — 이주임 X 김도균, SIL OFL */
+@font-face { font-family: "W-Paperlogy"; font-weight: 100 599; src: url("fonts/paperlogy/Paperlogy-4Regular.woff2") format("woff2"); }
+@font-face { font-family: "W-Paperlogy"; font-weight: 600 900; src: url("fonts/paperlogy/Paperlogy-7Bold.woff2") format("woff2"); }
+
+/* 에스코어 드림 — S-Core (무료, 수정·판매 금지) */
+@font-face { font-family: "W-SCoreDream"; font-weight: 100 599; src: url("fonts/scoredream/S-CoreDream-4Regular.woff") format("woff"); }
+@font-face { font-family: "W-SCoreDream"; font-weight: 600 900; src: url("fonts/scoredream/S-CoreDream-7ExtraBold.woff") format("woff"); }
+
+/* 원티드 산스 Wanted Sans (가변) — 원티드랩, SIL OFL */
+@font-face { font-family: "W-WantedSans"; font-weight: 100 1000; src: url("fonts/wanted/WantedSansVariable.woff2") format("woff2"); }
+
+/* 스포카 한 산스 네오 — 스포카, SIL OFL */
+@font-face { font-family: "W-Spoqa"; font-weight: 100 599; src: url("fonts/spoqa/SpoqaHanSansNeo-Regular.woff") format("woff"); }
+@font-face { font-family: "W-Spoqa"; font-weight: 600 900; src: url("fonts/spoqa/SpoqaHanSansNeo-Bold.woff") format("woff"); }
+
+/* 구름 산스 — goorm, SIL OFL */
+@font-face { font-family: "W-Goorm"; font-weight: 100 599; src: url("fonts/goorm/goorm-sans-regular.woff2") format("woff2"); }
+@font-face { font-family: "W-Goorm"; font-weight: 600 900; src: url("fonts/goorm/goorm-sans-bold.woff2") format("woff2"); }
+
+/* 카카오 큰글씨 — Kakao, SIL OFL */
+@font-face { font-family: "W-KakaoBig"; font-weight: 100 599; src: url("fonts/kakao/KakaoBigSans-Regular.woff2") format("woff2"); }
+@font-face { font-family: "W-KakaoBig"; font-weight: 600 900; src: url("fonts/kakao/KakaoBigSans-Bold.woff2") format("woff2"); }
+
+html, body, input, select, button {
+  font-family: var(--app-font, "W-SUITE"), "Malgun Gothic", sans-serif;
+}

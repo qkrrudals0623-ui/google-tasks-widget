@@ -28,7 +28,23 @@ const defaults = {
   meal: null, // 급식 창 설정 (mealDefaults 참고)
   ttEnabled: true, // 설정 > 위젯 관리 > 시간표
   theme: 'system', // 'system' | 'light' | 'dark'
+  font: 'suite', // FONTS 키
 };
+
+// 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
+const FONTS = {
+  suite: { label: '스위트 (SUITE)', css: '"W-SUITE"' },
+  pretendard: { label: '프리텐다드', css: '"W-Pretendard"' },
+  gmarket: { label: '지마켓 산스', css: '"W-Gmarket"' },
+  paperlogy: { label: '페이퍼로지', css: '"W-Paperlogy"' },
+  scoredream: { label: '에스코어 드림', css: '"W-SCoreDream"' },
+  wanted: { label: '원티드 산스', css: '"W-WantedSans"' },
+  spoqa: { label: '스포카 한 산스 네오', css: '"W-Spoqa"' },
+  goorm: { label: '구름 산스', css: '"W-Goorm"' },
+  kakao: { label: '카카오 큰글씨', css: '"W-KakaoBig"' },
+  malgun: { label: '맑은 고딕 (Windows 기본)', css: '"Malgun Gothic"' },
+};
+const fontCss = () => (FONTS[settings.font] || FONTS.suite).css;
 const mealDefaults = {
   open: false,
   bounds: null,
@@ -621,6 +637,17 @@ function registerIpc() {
   // 설정
   ipcMain.handle('theme', () => effectiveTheme());
   ipcMain.handle('opacity', () => clampOpacity(settings.opacity));
+  ipcMain.handle('font', () => fontCss());
+  ipcMain.handle('fonts', wrap(async () => ({
+    current: FONTS[settings.font] ? settings.font : 'suite',
+    list: Object.entries(FONTS).map(([key, f]) => ({ key, label: f.label })),
+  })));
+  ipcMain.handle('set-font', wrap(async (key) => {
+    if (!FONTS[key]) return;
+    settings.font = key;
+    saveSettings();
+    for (const w of allWindows()) w.webContents.send('font-changed', fontCss());
+  }));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,
     opacity: settings.opacity,

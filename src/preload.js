@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('gt', {
   setWidget: (name, on) => ipcRenderer.invoke('set-widget', name, on),
   setTheme: (t) => ipcRenderer.invoke('set-theme', t),
   setOpacity: (v) => ipcRenderer.invoke('set-opacity', v),
+  fonts: () => ipcRenderer.invoke('fonts'),
+  setFont: (key) => ipcRenderer.invoke('set-font', key),
   setAutoStart: (on) => ipcRenderer.invoke('set-autostart', on),
   onPrefsChanged: (cb) => ipcRenderer.on('prefs-changed', cb),
   onOpenSettings: (cb) => ipcRenderer.on('open-settings', cb),
@@ -62,6 +64,15 @@ function applyOpacity(v) {
 }
 ipcRenderer.invoke('opacity').then(applyOpacity).catch(() => {});
 ipcRenderer.on('opacity-changed', (_e, v) => applyOpacity(v));
+
+// 글꼴: renderer/fonts.css가 --app-font 변수를 사용
+function applyFont(css) {
+  const set = () => document.documentElement.style.setProperty('--app-font', css);
+  if (document.documentElement) set();
+  else document.addEventListener('DOMContentLoaded', set, { once: true });
+}
+ipcRenderer.invoke('font').then(applyFont).catch(() => {});
+ipcRenderer.on('font-changed', (_e, css) => applyFont(css));
 
 // 급식 창 (src/renderer/meal.js) 전용 API
 contextBridge.exposeInMainWorld('meal', {

@@ -364,6 +364,18 @@ async function renderSettings() {
   $('opacityVal').textContent = Math.round(p.opacity * 100) + '%';
   for (const b of $('themeSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.theme === p.theme);
   $('appVersion').textContent = 'v' + p.version;
+  const f = await window.gt.fonts();
+  if (f.ok) {
+    $('optFont').replaceChildren(
+      ...f.data.list.map(({ key, label }) => {
+        const o = document.createElement('option');
+        o.value = key;
+        o.textContent = label;
+        return o;
+      })
+    );
+    $('optFont').value = f.data.current;
+  }
   const u = await window.gt.updateStatus();
   if (u.ok) renderUpdate(u.data);
 }
@@ -395,6 +407,7 @@ $('optOpacity').oninput = (e) => {
   $('opacityVal').textContent = e.target.value + '%';
   window.gt.setOpacity(Number(e.target.value) / 100);
 };
+$('optFont').onchange = (e) => window.gt.setFont(e.target.value);
 $('themeSeg').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.theme;
   if (t) window.gt.setTheme(t);

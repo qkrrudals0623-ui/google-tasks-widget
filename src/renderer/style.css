@@ -153,6 +153,13 @@ button.link {
 .set-row.static { cursor: default; }
 .set-row.static:hover { background: rgba(255, 255, 255, 0.04); }
 #updStatus { flex: 1; min-width: 0; }
+#optFont {
+  min-width: 150px; padding: 4px 6px; border-radius: 6px; outline: none; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); color: inherit; border: 1px solid rgba(255, 255, 255, 0.14);
+}
+#optFont option { background: #2b2b2b; color: #ececec; }
+html[data-theme="light"] #optFont { background: #fff; border-color: rgba(0, 0, 0, 0.15); }
+html[data-theme="light"] #optFont option { background: #fff; color: #202124; }
 .set-row input[type="checkbox"] { accent-color: #8ab4f8; width: 15px; height: 15px; margin: 0; cursor: pointer; }
 .set-row .right { margin-left: auto; }
 .set-row input[type="range"] { width: 110px; accent-color: #8ab4f8; }
