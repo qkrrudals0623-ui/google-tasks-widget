@@ -593,9 +593,16 @@ function renderMsg(s) {
     ? '❌ Claude 앱만 있고 Claude Code가 없어요. Claude 앱과 별도로 「Claude Code」를 설치하고 로그인해야 해요.'
     : '❌ Claude Code가 이 PC에 없어요. 「Claude Code」를 설치하고 로그인하세요.';
   if (!has && s.cli?.[other]) cliMsg += ` (${names[other]}는 설치되어 있어요)`;
+  const loggedIn = s.cli?.[s.tool + 'Login'];
+  if (has && !loggedIn) cliMsg = `⚠ ${names[s.tool]}는 설치되어 있지만 로그인이 필요해요. 「🔑 로그인하기」를 누르면 창이 열려요 — 브라우저에서 로그인한 뒤 창을 닫으세요.`;
+  const installing = s.cli?.installing === s.tool;
+  if (installing) cliMsg = `⏳ ${names[s.tool]}를 설치하는 중이에요 (1~3분)…`;
   $('msgCliMsg').textContent = cliMsg;
   $('btnMsgInstall').classList.toggle('hidden', !!has);
-  $('btnMsgInstall').textContent = s.tool === 'codex' ? 'Microsoft Store에서 Codex 찾기' : 'Claude Code 설치 안내 열기';
+  $('btnMsgInstall').disabled = installing;
+  $('btnMsgInstall').textContent = installing ? '⏳ 설치 중…'
+    : s.tool === 'codex' ? '⬇ Microsoft Store에서 Codex 설치' : '⬇ Claude Code 바로 설치';
+  $('btnMsgLogin').classList.toggle('hidden', !has || !!loggedIn);
   $('btnMsgPickCli').classList.toggle('hidden', !!has && !s.cli.custom?.[s.tool]);
   $('btnMsgPickCli').textContent = `${s.tool === 'codex' ? 'codex.exe' : 'claude.exe'} 직접 찾기…`;
   $('btnMsgClearCli').classList.toggle('hidden', !s.cli?.custom?.[s.tool]);
@@ -616,8 +623,8 @@ function renderMsg(s) {
   $('msgStatus').textContent = lines.join('\n');
   $('msgStatus').style.whiteSpace = 'pre-line';
 }
-async function loadMsg() {
-  const r = await window.gt.msgState();
+async function loadMsg(force = false) {
+  const r = await window.gt.msgState(force);
   if (r.ok) renderMsg(r.data);
 }
 $('optMsg').onchange = async (e) => {
@@ -638,10 +645,28 @@ $('msgToolSeg').onclick = async (e) => {
   const r = await window.gt.msgSet({ tool });
   if (r.ok) renderMsg(r.data);
 };
-$('btnMsgInstall').onclick = () => {
-  const tool = $('msgToolSeg').querySelector('button.on')?.dataset.tool || 'claude';
-  window.gt.msgOpenInstall(tool);
+const curTool = () => $('msgToolSeg').querySelector('button.on')?.dataset.tool || 'claude';
+$('btnMsgInstall').onclick = async () => {
+  const tool = curTool();
+  if (tool === 'claude') {
+    $('btnMsgInstall').disabled = true;
+    $('btnMsgInstall').textContent = '⏳ 설치 중…';
+  }
+  const r = await window.gt.msgOpenInstall(tool);
+  if (!r.ok) setStatus('⚠ ' + r.error, true);
+  else if (r.data?.opened === 'store') setStatus('Store에서 「설치」를 누르세요. 설치가 끝나면 이 화면으로 돌아오면 확인돼요.', true);
+  else if (r.data?.opened === 'web') setStatus('설치 안내 페이지를 열었어요. 설치 후 이 화면으로 돌아오세요.', true);
+  else if (r.data?.installed) setStatus('✅ Claude Code를 설치했어요. 이제 「🔑 로그인하기」를 눌러 주세요.', true);
+  loadMsg();
 };
+$('btnMsgLogin').onclick = async () => {
+  const r = await window.gt.msgOpenLogin(curTool());
+  setStatus(r.ok ? '로그인 창을 열었어요. 브라우저에서 로그인한 뒤 창을 닫고 이 화면으로 돌아오세요.' : '⚠ ' + r.error, true);
+};
+// 설치·로그인 하고 돌아오면 바로 다시 확인
+window.addEventListener('focus', () => {
+  if (currentView === 'viewSettings' && $('optMsg').checked) loadMsg(true);
+});
 $('btnMsgPickCli').onclick = async () => {
   const r = await window.gt.msgPickCli();
   if (r.ok) { renderMsg(r.data); if (r.data.cli?.custom?.[r.data.tool]) setStatus('✅ 실행 확인 완료 — 이 파일로 분류할게요'); }

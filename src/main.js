@@ -1042,7 +1042,7 @@ function registerIpc() {
   ipcMain.handle('set-autostart', wrap(async (on) => setAutoStart(on)));
 
   // 📨 메신저 쪽지
-  ipcMain.handle('msg-state', wrap(async () => msgState()));
+  ipcMain.handle('msg-state', wrap(async (force) => { if (force) messenger.clearCliCache(); return msgState(); }));
   ipcMain.handle('msg-set', wrap(async (patch) => {
     const m = settings.messenger;
     if (patch && typeof patch === 'object') {
@@ -1107,13 +1107,27 @@ function registerIpc() {
     saveSettings();
     return msgState();
   }));
-  // 설치 안내 열기 — 정해 둔 공식 주소만
+  // 설치 — 정해 둔 공식 경로만
+  //   Claude Code: winget으로 Anthropic 공식 패키지(Anthropic.ClaudeCode) 바로 설치. winget이 없으면 공식 설치 안내 페이지.
+  //   Codex: Microsoft Store의 Codex 앱 페이지를 바로 열기(PFN) → "설치" 한 번.
   ipcMain.handle('msg-open-install', wrap(async (tool) => {
     const { shell } = require('electron');
-    const url = tool === 'codex'
-      ? 'ms-windows-store://search/?query=Codex%20OpenAI'
-      : 'https://code.claude.com/docs/en/setup';
-    await shell.openExternal(url);
+    if (tool === 'codex') {
+      await shell.openExternal('ms-windows-store://pdp/?PFN=OpenAI.Codex_2p2nqsd0c76g0');
+      return { opened: 'store' };
+    }
+    win?.webContents.send('msg-changed'); // "설치 중" 표시
+    const r = await messenger.installClaude();
+    if (!r.ok && r.error === 'NO_WINGET') {
+      await shell.openExternal('https://code.claude.com/docs/en/setup');
+      return { opened: 'web' };
+    }
+    win?.webContents.send('msg-changed');
+    if (!r.ok) throw new Error('설치하지 못했어요: ' + r.error);
+    return { installed: true };
+  }));
+  ipcMain.handle('msg-open-login', wrap(async (tool) => {
+    if (!messenger.openLogin(tool)) throw new Error('먼저 설치해 주세요');
   }));
 }
 

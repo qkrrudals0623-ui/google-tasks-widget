@@ -75,6 +75,7 @@ const CLI_CANDIDATES = {
   claude: [
     path.join(home, '.local', 'bin', 'claude.exe'),
     path.join(home, '.claude', 'local', 'claude.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'claude.exe'), // winget 설치
     path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'),
   ],
   codex: [
@@ -156,6 +157,62 @@ function findCli(tool) {
   return found;
 }
 
+// 설치·로그인하고 돌아왔을 때 바로 다시 찾도록 캐시 비우기
+function clearCliCache() {
+  for (const k of Object.keys(cliCache)) delete cliCache[k];
+  appxCache = null;
+}
+
+// ---------- 설치·로그인 도우미 ----------
+// 로그인 여부: 각 도구가 로그인하면 만드는 파일로 판단
+function cliLoggedIn(tool) {
+  const f = tool === 'codex'
+    ? path.join(home, '.codex', 'auth.json')
+    : path.join(home, '.claude', '.credentials.json');
+  return fs.existsSync(f);
+}
+
+// Claude Code: Windows 기본 설치 도구(winget)로 Anthropic 공식 패키지 설치. 창 없이 진행.
+let installing = null;
+const installRunning = () => installing;
+function installClaude() {
+  return new Promise((resolve) => {
+    if (installing) return resolve({ ok: false, error: '이미 설치 중이에요' });
+    installing = 'claude';
+    let out = '';
+    const child = spawn('winget', [
+      'install', '--id', 'Anthropic.ClaudeCode', '-e', '--source', 'winget',
+      '--accept-package-agreements', '--accept-source-agreements', '--silent', '--disable-interactivity',
+    ], { windowsHide: true });
+    const keep = (b) => { out = (out + b.toString()).slice(-4000); };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, 10 * 60 * 1000);
+    child.on('error', () => {
+      clearTimeout(timer);
+      installing = null;
+      resolve({ ok: false, error: 'NO_WINGET' });
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      installing = null;
+      delete cliCache.claude;
+      const p = findCli('claude');
+      resolve(p ? { ok: true, path: p } : { ok: false, error: (out.trim().split(/\r?\n/).pop() || '설치 실패').slice(0, 200) });
+    });
+  });
+}
+
+// 로그인 창(보이는 콘솔)을 띄운다. 브라우저가 열리면 로그인하고 창을 닫으면 끝.
+function openLogin(tool) {
+  const cli = findCli(tool);
+  if (!cli) return false;
+  const args = tool === 'codex' ? ['login'] : ['auth', 'login'];
+  const title = tool === 'codex' ? 'Codex 로그인' : 'Claude Code 로그인';
+  spawn('cmd.exe', ['/c', 'start', title, cli, ...args], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  return true;
+}
+
 // 설정 화면용: 어떤 AI가 있는지 + 데스크톱 앱만 있는 경우 구분
 function cliStatus() {
   const claude = findCli('claude');
@@ -164,6 +221,9 @@ function cliStatus() {
   return {
     claude: !!claude,
     codex: !!codex,
+    claudeLogin: !!claude && cliLoggedIn('claude'),
+    codexLogin: !!codex && cliLoggedIn('codex'),
+    installing,
     claudePath: claude, codexPath: codex,
     claudeDesktop: !claude && !!a.claudeDesktop, // Claude 앱만 있고 Claude Code는 없음
     chatgpt: !codex && !!a.chatgpt, // ChatGPT 앱만 있고 Codex는 없음
@@ -423,5 +483,6 @@ async function sync(dir, api) {
 module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS,
   findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
+  installClaude, installRunning, openLogin, cliLoggedIn, clearCliCache,
   _test: { listOf, toTask, shouldMove, hashOf, appxInfo },
 };

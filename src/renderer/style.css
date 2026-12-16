@@ -202,3 +202,5 @@ footer {
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+button.primary.small { padding: 4px 10px; font-size: 12px; }
+button.primary:disabled { opacity: 0.6; cursor: default; }
