@@ -571,7 +571,7 @@ $('optOpacity').oninput = (e) => {
 $('optFont').onchange = (e) => window.gt.setFont(e.target.value);
 
 // ---------- 📨 메신저 쪽지 ----------
-const MSG_FIELDS = { name: 'msgName', homeroom: 'msgHomeroom', subject: 'msgSubject', duties: 'msgDuties', classes: 'msgClasses', timetable: 'msgTimetable' };
+const MSG_FIELDS = { name: 'msgName', homeroom: 'msgHomeroom', subject: 'msgSubject', duties: 'msgDuties', classes: 'msgClasses', ttTeacher: 'msgTtTeacher', timetable: 'msgTimetable' };
 function fmtTime(iso) {
   return iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 }
@@ -624,15 +624,59 @@ function renderMsg(s) {
   $('msgStatus').textContent = lines.join('\n');
   $('msgStatus').style.whiteSpace = 'pre-line';
 }
-async function loadMsg(force = false) {
-  const r = await window.gt.msgState(force);
-  if (r.ok) renderMsg(r.data);
+// 컴시간 알리미 교사 목록 (처음 한 번만 채움). 없으면 고르기 칸을 숨김
+let ttTeachersLoaded = false;
+async function loadTtTeachers() {
+  if (ttTeachersLoaded) return;
+  const r = await window.gt.msgTeachers();
+  ttTeachersLoaded = true;
+  if (!r.ok || !r.data?.length) {
+    $('msgTtTeacher').classList.add('hidden');
+    return;
+  }
+  const sel = $('msgTtTeacher');
+  for (const t of [...r.data].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
+    const o = document.createElement('option');
+    o.value = String(t.id);
+    o.textContent = `📅 ${t.name} 선생님 시간표 (컴시간, 매주 자동)`;
+    sel.append(o);
+  }
 }
+function renderTtLock(s) {
+  // 교사를 골랐으면 시간표 칸은 자동(읽기 전용) — 고르기를 해제하면 직접 입력
+  const auto = !!s?.profile?.ttTeacher;
+  $('msgTimetable').readOnly = auto;
+  $('msgTimetable').title = auto ? '컴시간 시간표가 매주 자동으로 들어가요. 직접 쓰려면 위에서 "교사 고르기"를 해제하세요.' : '';
+}
+async function loadMsg(force = false) {
+  await loadTtTeachers();
+  const r = await window.gt.msgState(force);
+  if (r.ok) {
+    renderMsg(r.data);
+    renderTtLock(r.data);
+  }
+}
+// 교사를 고르면 그 선생님의 이번 주 시간표를 칸에 채움
+$('msgTtTeacher').addEventListener('change', async (e) => {
+  const id = e.target.value;
+  if (id) {
+    const r = await window.gt.msgTtText(id);
+    if (r.ok) $('msgTimetable').value = r.data;
+    else setStatus('⚠ ' + r.error, true);
+  }
+  const profile = {};
+  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
+  const r = await window.gt.msgSet({ profile });
+  if (r.ok) {
+    renderMsg(r.data);
+    renderTtLock(r.data);
+  }
+});
 $('optMsg').onchange = async (e) => {
   const r = await window.gt.msgSet({ enabled: e.target.checked });
   if (r.ok) renderMsg(r.data);
 };
-for (const id of Object.values(MSG_FIELDS)) {
+for (const id of Object.values(MSG_FIELDS).filter((x) => x !== 'msgTtTeacher')) {
   $(id).onchange = async () => {
     const profile = {};
     for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();

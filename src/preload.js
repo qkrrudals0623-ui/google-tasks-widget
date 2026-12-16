@@ -50,6 +50,8 @@ contextBridge.exposeInMainWorld('gt', {
   msgPickCli: (clear) => ipcRenderer.invoke('msg-pick-cli', !!clear),
   msgOpenInstall: (tool) => ipcRenderer.invoke('msg-open-install', tool),
   msgOpenLogin: (tool) => ipcRenderer.invoke('msg-open-login', tool),
+  msgTeachers: () => ipcRenderer.invoke('msg-teachers'),
+  msgTtText: (tid) => ipcRenderer.invoke('msg-tt-text', tid),
   onMsgChanged: (cb) => ipcRenderer.on('msg-changed', cb),
   setFont: (key) => ipcRenderer.invoke('set-font', key),
   setAutoStart: (on) => ipcRenderer.invoke('set-autostart', on),

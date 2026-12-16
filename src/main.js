@@ -1108,8 +1108,8 @@ function registerIpc() {
       if ('aiAuto' in patch) m.aiAuto = !!patch.aiAuto;
       if ('profile' in patch && patch.profile && typeof patch.profile === 'object') {
         const p = {};
-        for (const k of ['name', 'homeroom', 'subject', 'duties', 'classes', 'timetable'])
-          p[k] = String(patch.profile[k] || '').slice(0, k === 'timetable' ? 2000 : 200);
+        for (const k of ['name', 'homeroom', 'subject', 'duties', 'classes', 'timetable', 'ttTeacher'])
+          p[k] = String(patch.profile[k] || '').slice(0, k === 'timetable' ? 3000 : 200);
         m.profile = p;
       }
       if ('enabled' in patch) {
@@ -1123,8 +1123,11 @@ function registerIpc() {
   }));
   ipcMain.handle('msg-copy-prompt', wrap(async () => {
     const { clipboard } = require('electron');
-    clipboard.writeText(messenger.buildPrompt(msgDir(), settings.messenger.profile, settings.messenger.tool));
+    clipboard.writeText(messenger.buildPrompt(msgDir(), msgProfileForAI(), settings.messenger.tool));
   }));
+  // 컴시간 알리미 교사 목록 / 선택한 교사의 이번 주 시간표 글
+  ipcMain.handle('msg-teachers', wrap(async () => comcigan.options(settings.ttDataDir).teachers));
+  ipcMain.handle('msg-tt-text', wrap(async (tid) => teacherTimetableText(tid)));
   ipcMain.handle('msg-open-folder', wrap(async () => {
     const { shell } = require('electron');
     fs.mkdirSync(msgDir(), { recursive: true });
@@ -1191,6 +1194,41 @@ function registerIpc() {
 
 // ---------- 📨 messenger ----------
 const msgDir = () => settings.messenger.dir || path.join(app.getPath('documents'), '쪽지수집');
+
+// 컴시간 알리미에서 고른 교사의 이번 주 시간표를 AI가 읽기 좋은 글로 만든다
+function teacherTimetableText(tid) {
+  const opt = comcigan.options(settings.ttDataDir);
+  const t = opt.teachers.find((x) => String(x.id) === String(tid));
+  if (!t) throw new Error('컴시간 알리미에서 그 교사를 찾을 수 없어요');
+  const tt = comcigan.timetable({ mode: 'teacher', target: t.id }, null, settings.ttDataDir);
+  const WD = ['월', '화', '수', '목', '금'];
+  const md = (s) => { const [, m, d] = s.split('-').map(Number); return `${m}/${d}`; };
+  const lines = [`(컴시간 알리미 · ${t.name} 선생님 · 이번 주 ${md(tt.days[0].date)}~${md(tt.days[4].date)})`];
+  const classes = new Set();
+  for (let p = 0; p < tt.periods; p++) {
+    const cols = tt.days.map((day, i) => {
+      if (day.off) return `${WD[i]} 휴일`;
+      const items = tt.cells[p][i];
+      for (const it of items) for (const c of it.sub.split(',')) classes.add(c.trim());
+      return `${WD[i]} ${items.length ? items.map((it) => `${it.subject} ${it.sub}`).join('/') : '-'}`;
+    });
+    lines.push(`${p + 1}교시 | ${cols.join(' | ')}`);
+  }
+  const cls = [...classes].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  if (cls.length) lines.push(`가르치는 반: ${cls.join(', ')}`);
+  return lines.join('\n');
+}
+
+// AI에 넘길 내 정보: 교사를 골라 두었으면 시간표를 매번 최신(이번 주)으로 바꿔 넣는다
+function msgProfileForAI() {
+  const p = { ...settings.messenger.profile };
+  if (p.ttTeacher) {
+    try {
+      p.timetable = teacherTimetableText(p.ttTeacher);
+    } catch {} // 알리미 자료가 없으면 저장해 둔 글 사용
+  }
+  return p;
+}
 let msgTimer = null;
 let msgWatcher = null;
 let msgWatchDebounce = null;
@@ -1229,7 +1267,7 @@ async function runMessengerAI(manual = false) {
     if (!sig || sig === m.aiSig) return; // 새 쪽지 없음
   }
   win?.webContents.send('msg-changed'); // "분류 중" 표시
-  const prompt = messenger.buildPrompt(dir, m.profile, m.tool, true);
+  const prompt = messenger.buildPrompt(dir, msgProfileForAI(), m.tool, true);
   const r = await messenger.runAI(m.tool, dir, prompt);
   m.aiLast = { at: new Date().toISOString(), ...r };
   if (r.ok) m.aiSig = sig;
