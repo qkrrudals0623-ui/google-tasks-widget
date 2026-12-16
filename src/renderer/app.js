@@ -1,4 +1,5 @@
-const $ = (id) => document.getElementById(id);
+// 화면에 없는 요소를 찾으면 오류로 전체가 멈추지 않도록 빈 요소를 돌려줌 (콘솔에 경고)
+const $ = (id) => document.getElementById(id) || (console.warn('missing element #' + id), document.createElement('div'));
 
 const state = {
   lists: [],
