@@ -34,5 +34,5 @@
 - 출결 스튜디오(`..\출결 프로그램`)와는 연동하지 않는다(사용자 결정).
 
 ## 배포 (총괄)
-`npm version patch|minor` → `git push --follow-tags` → GitHub Actions가 설치 파일을 Releases에 올림 →
+`npm version patch|minor` → `git push origin main v<새버전>` (**--follow-tags 금지**: 자동 정리로 지운 옛 태그가 되살아남) → GitHub Actions가 설치 파일을 Releases에 올림 →
 설치된 위젯이 자동 업데이트(설정 > 업데이트 확인). 다운로드: https://github.com/qkrrudals0623-ui/google-tasks-widget/releases/latest

@@ -11,7 +11,7 @@ if (git status --porcelain) {
   git commit -m "Update widget"
 }
 npm version $bump -m "Release v%s"
-git push --follow-tags origin HEAD
+git push origin HEAD "v$((Get-Content package.json -Raw | ConvertFrom-Json).version)"  # 새 태그만 올림 (정리된 옛 태그가 되살아나지 않게)
 $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
 Write-Host ""
 Write-Host "v$v 배포를 시작했습니다. 약 5분 후 GitHub Releases에 설치 파일이 올라갑니다." -ForegroundColor Green
