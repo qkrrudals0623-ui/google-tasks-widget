@@ -1,4 +1,4 @@
-# Google Tasks 데스크톱 위젯
+# 학교 위젯 (할 일·시간표·급식·학사일정·명렬표)
 
 바탕화면에 띄워 두고 Google Tasks의 할 일을 보고, 추가하고, 완료 처리하는 Windows 위젯입니다.
 
@@ -21,7 +21,7 @@
 ## 0. 다른 PC에 설치하기 (가장 쉬운 방법)
 
 1. https://github.com/qkrrudals0623-ui/google-tasks-widget/releases/latest 에서
-   `GoogleTasksWidget-Setup-x.x.x.exe` 다운로드 → 실행
+   `SchoolWidget-Setup-x.x.x.exe` 다운로드 → 실행
 2. "Windows의 PC 보호" 경고가 뜨면 **추가 정보 → 실행**
 3. 위젯에서 **Google로 로그인**
 

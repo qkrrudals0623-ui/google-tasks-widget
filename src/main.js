@@ -805,7 +805,7 @@ function buildTrayMenu() {
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
   tray = new Tray(img.isEmpty() ? makeTrayIcon() : img);
-  tray.setToolTip('Google Tasks 위젯');
+  tray.setToolTip('학교 위젯');
   tray.on('click', toggleWindow);
   buildTrayMenu();
 }

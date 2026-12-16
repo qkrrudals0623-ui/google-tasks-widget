@@ -21,39 +21,59 @@ function sdSegment(x, y, x1, y1, x2, y2) {
   return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
 }
 
-// Shapes in a 256-unit design space. Returns premultiplied-free RGBA (0..1).
+// 학교 위젯 아이콘: 파란 둥근 사각형 위 흰 타일 4개 (✓ 할 일 · 🗓 달력 · 🍱 급식 · 📋 명렬표)
+// Shapes in a 256-unit design space. Returns RGBA (0..1).
+const ACCENT = [47, 84, 214];
+function mark(tile, u, v) {
+  // u, v: 타일 중심 기준 좌표 (-38..38). 반환: 표시 덮임 정도 0..1
+  const cover = (d) => clamp01(0.5 - d);
+  if (tile === 0) {
+    // ✓ 체크
+    const d = Math.min(sdSegment(u, v, -19, 1, -6, 14), sdSegment(u, v, -6, 14, 19, -13));
+    return cover(d - 6.5);
+  }
+  if (tile === 1) {
+    // 🗓 달력: 위쪽 띠 + 점 4개
+    let c = cover(sdRoundRect(u, v, 0, -17, 22, 6, 3));
+    for (const [px, py] of [[-10, 3], [10, 3], [-10, 18], [10, 18]]) c = Math.max(c, cover(Math.hypot(u - px, v - py) - 5));
+    return c;
+  }
+  if (tile === 2) {
+    // 🍱 그릇: 아래 반원 + 테두리
+    const bowl = v >= -2 ? cover(Math.hypot(u, v + 2) - 22) : 0;
+    const rim = cover(sdRoundRect(u, v, 0, -4, 26, 3.5, 3));
+    return Math.max(bowl, rim);
+  }
+  // 📋 목록: 줄 3개
+  let c = 0;
+  for (const yy of [-13, 0, 13]) c = Math.max(c, cover(sdSegment(u, v, -17, yy, 17, yy) - 4));
+  return c;
+}
+
 function shade(x, y, simple) {
   // background squircle
   const dBg = sdRoundRect(x, y, 128, 128, 120, 120, 54);
   const aBg = clamp01(0.5 - dBg);
   if (aBg <= 0) return [0, 0, 0, 0];
   const t = clamp01((x + y) / 512); // diagonal gradient
-  let r = lerp(86, 26, t), g = lerp(156, 92, t), b = lerp(255, 222, t);
-
-  // soft top highlight
-  const hl = clamp01(1 - y / 140) * 0.12;
+  let r = lerp(84, 44, t), g = lerp(150, 72, t), b = lerp(255, 214, t);
+  const hl = clamp01(1 - y / 140) * 0.1; // soft top highlight
   r = lerp(r, 255, hl); g = lerp(g, 255, hl); b = lerp(b, 255, hl);
 
-  let white = 0;
-  if (simple) {
-    // small sizes: one big bold check only
-    const d = Math.min(sdSegment(x, y, 66, 134, 108, 176), sdSegment(x, y, 108, 176, 192, 86));
-    white = clamp01(0.5 - (d - 19));
-  } else {
-    // check mark (left) + three list lines (right)
-    const dChk = Math.min(sdSegment(x, y, 56, 122, 84, 150), sdSegment(x, y, 84, 150, 128, 96));
-    white = clamp01(0.5 - (dChk - 14));
-    const lines = [
-      [160, 100, 202, 100, 1],
-      [160, 142, 202, 142, 0.85],
-      [58, 188, 202, 188, 0.7],
-    ];
-    for (const [x1, y1, x2, y2, op] of lines) {
-      const d = sdSegment(x, y, x1, y1, x2, y2);
-      white = Math.max(white, clamp01(0.5 - (d - 11)) * op);
+  // 2x2 tiles
+  const centers = [[84, 84], [172, 84], [84, 172], [172, 172]];
+  const half = simple ? 35 : 38;
+  for (let i = 0; i < 4; i++) {
+    const [cx, cy] = centers[i];
+    const a = clamp01(0.5 - sdRoundRect(x, y, cx, cy, half, half, simple ? 10 : 16));
+    if (a <= 0) continue;
+    let tr = 255, tg = 255, tb = 255;
+    if (!simple || i === 0) {
+      const m = mark(i, (x - cx) * (simple ? 0.8 : 1), (y - cy) * (simple ? 0.8 : 1));
+      tr = lerp(tr, ACCENT[0], m); tg = lerp(tg, ACCENT[1], m); tb = lerp(tb, ACCENT[2], m);
     }
+    r = lerp(r, tr, a * 0.97); g = lerp(g, tg, a * 0.97); b = lerp(b, tb, a * 0.97);
   }
-  r = lerp(r, 255, white); g = lerp(g, 255, white); b = lerp(b, 255, white);
   return [r / 255, g / 255, b / 255, aBg];
 }
 

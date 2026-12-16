@@ -1,5 +1,4 @@
 const $ = (id) => document.getElementById(id);
-const REFRESH_MS = 60 * 1000;
 
 const state = {
   lists: [],
@@ -104,6 +103,10 @@ function orderTasks(tasks) {
 function taskEl(t) {
   const li = document.createElement('li');
   li.className = 'task' + (t._child ? ' child' : '');
+  if (t._tmp) {
+    li.style.opacity = '0.6'; // 저장 중
+    li.title = '저장 중…';
+  }
 
   const check = document.createElement('div');
   check.className = 'check';
@@ -208,41 +211,111 @@ function renderLists() {
   sel.value = state.listId;
 }
 
+// ---------- cache (창이 뜨자마자 마지막 목록을 먼저 보여 주기) ----------
+const CACHE_KEY = 'tasksCache';
+function readCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY)) || null;
+  } catch {
+    return null;
+  }
+}
+function saveCache() {
+  if (!state.lists.length || !state.listId) return;
+  const c = readCache() || {};
+  const tasks = c.tasks || {};
+  tasks[state.listId] = state.tasks.filter((t) => !t._tmp);
+  // 지금 있는 목록만 남김
+  for (const id of Object.keys(tasks)) if (!state.lists.find((l) => l.id === id)) delete tasks[id];
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ lists: state.lists, tasks }));
+  } catch {}
+}
+function cachedTasks(listId) {
+  return readCache()?.tasks?.[listId] || null;
+}
+
 // ---------- data ----------
+// 사용자가 추가·완료·수정·삭제하는 중에 받은 자동 새로고침 결과는 버림(화면이 되돌아가지 않게)
+let editSeq = 0;
+let editsInFlight = 0;
+async function mutate(fn) {
+  editSeq++;
+  editsInFlight++;
+  let failed = false;
+  try {
+    await fn();
+  } catch {
+    failed = true;
+  } finally {
+    editsInFlight--;
+    editSeq++;
+  }
+  if (failed) refreshAll(true);
+  else {
+    saveCache();
+    // 저장 중에 버린 새로고침이 있었으면 잠시 뒤 다시 받기
+    if (refreshPending && !editsInFlight) setTimeout(() => refreshAll(true), 1500);
+  }
+}
+
 async function loadTasks() {
   if (!state.listId) return;
-  state.tasks = await call(window.gt.tasks(state.listId, state.showCompleted));
+  const listId = state.listId;
+  const showCompleted = state.showCompleted;
+  const seq = editSeq;
+  const tasks = await call(window.gt.tasks(listId, showCompleted));
+  if (listId !== state.listId || showCompleted !== state.showCompleted) return; // 그사이 목록·보기가 바뀜
+  if (seq !== editSeq || editsInFlight > 0) {
+    refreshPending = true; // 끝나면 곧 다시 받기
+    return;
+  }
+  state.tasks = tasks;
   render();
+  saveCache();
 }
 
 // 실패하면 5초 → 15초 → 30초 → 60초 뒤 자동으로 다시 시도 (PC 켠 직후·절전 해제 직후 대비)
 const RETRY_DELAYS = [5, 15, 30, 60];
+const LISTS_EVERY_MS = 5 * 60 * 1000; // 목록 이름들은 가끔만 확인 (할 일은 매번)
 let retryTimer = null;
 let retryCount = 0;
 let busySince = 0;
+let listsAt = 0;
+let lastSync = 0;
+let refreshPending = false;
 
 async function refreshAll(quiet = false) {
-  // 이전 요청이 40초 넘게 끝나지 않으면 멈춘 것으로 보고 새로 시작
-  if (state.busy && Date.now() - busySince < 40 * 1000) return;
+  // 이미 받는 중이면 끝난 뒤 한 번 더 (40초 넘게 멈춰 있으면 새로 시작)
+  if (state.busy && Date.now() - busySince < 40 * 1000) {
+    refreshPending = true;
+    return;
+  }
   state.busy = true;
+  refreshPending = false;
   busySince = Date.now();
   clearTimeout(retryTimer);
   // 목록이 아직 하나도 없으면 조용한 새로고침이라도 진행 상황을 보여 줌
-  const showProgress = !quiet || !state.lists.length;
+  const showProgress = !quiet || !state.lists.length || !lastSync;
   try {
-    if (showProgress) setStatus('불러오는 중…', true);
-    state.lists = await call(window.gt.lists());
-    if (!state.lists.find((l) => l.id === state.listId)) {
-      state.listId = state.lists[0]?.id || null;
-      window.gt.setSetting('listId', state.listId);
+    if (showProgress) setStatus(state.lists.length ? '동기화 중…' : '불러오는 중…', true);
+    if (!quiet || !listsAt || Date.now() - listsAt > LISTS_EVERY_MS) {
+      state.lists = await call(window.gt.lists());
+      listsAt = Date.now();
+      if (!state.lists.find((l) => l.id === state.listId)) {
+        state.listId = state.lists[0]?.id || null;
+        window.gt.setSetting('listId', state.listId);
+      }
+      renderLists();
     }
-    renderLists();
     await loadTasks();
     retryCount = 0;
+    lastSync = Date.now();
     setStatus(showProgress ? '동기화됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '');
   } catch (e) {
     // 오류 내용은 call()이 표시. 로그인 문제가 아니면 잠시 뒤 다시 시도
     if (e?.message !== 'NOT_LOGGED_IN') {
+      listsAt = 0; // 목록이 지워졌을 수도 있으니 다음엔 목록부터 다시
       const sec = RETRY_DELAYS[Math.min(retryCount, RETRY_DELAYS.length - 1)];
       retryCount++;
       const cur = $('statusMsg').textContent;
@@ -251,8 +324,35 @@ async function refreshAll(quiet = false) {
     }
   } finally {
     state.busy = false;
+    // 받는 동안 새로고침 요청(쪽지 동기화 등)이 또 왔으면 잠시 뒤 한 번 더
+    if (refreshPending && !retryCount) setTimeout(() => refreshAll(true), 1500);
   }
 }
+
+// 창이 보이는 동안 20초마다, 숨겨져 있으면 5분마다 조용히 확인
+const POLL_VISIBLE_MS = 20 * 1000;
+const POLL_HIDDEN_MS = 5 * 60 * 1000;
+let poll;
+let pollOn = false; // 로그인되어 할 일을 보여 주는 동안만
+function schedulePoll() {
+  clearTimeout(poll);
+  if (!pollOn) return;
+  poll = setTimeout(async () => {
+    if (!retryCount) await refreshAll(true); // 실패 중이면 재시도 타이머에 맡김
+    schedulePoll();
+  }, document.hidden ? POLL_HIDDEN_MS : POLL_VISIBLE_MS);
+}
+
+// 창이 다시 보이거나(트레이에서 열기) 포커스되면 바로 새로고침 (3초 안에 받았으면 생략)
+function refreshIfStale() {
+  if ($('viewTasks').classList.contains('hidden')) return;
+  if (Date.now() - lastSync > 3000) refreshAll(true);
+  schedulePoll();
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshIfStale();
+  else schedulePoll();
+});
 
 // 인터넷이 다시 연결되거나 PC가 절전에서 깨어나면 바로 새로고침
 window.addEventListener('online', () => {
@@ -261,23 +361,24 @@ window.addEventListener('online', () => {
 
 // ---------- actions ----------
 async function toggleComplete(t) {
+  if (t._tmp) return; // 아직 저장 중인 새 할 일
   const completing = t.status !== 'completed';
   const patch = completing ? { status: 'completed' } : { status: 'needsAction', completed: null };
   Object.assign(t, patch);
   if (completing) t.completed = new Date().toISOString();
   render();
-  try {
-    await call(window.gt.update(state.listId, t.id, patch));
-    if (completing && !state.showCompleted) {
+  const listId = state.listId;
+  await mutate(async () => {
+    await call(window.gt.update(listId, t.id, patch));
+    if (completing && !state.showCompleted && listId === state.listId) {
       state.tasks = state.tasks.filter((x) => x.id !== t.id);
       render();
     }
-  } catch {
-    await loadTasks().catch(() => {});
-  }
+  });
 }
 
 function startEdit(t, titleEl) {
+  if (t._tmp) return;
   const input = document.createElement('input');
   input.className = 'title-edit';
   input.value = t.title || '';
@@ -292,11 +393,8 @@ function startEdit(t, titleEl) {
     if (save && v && v !== t.title) {
       t.title = v;
       render();
-      try {
-        await call(window.gt.update(state.listId, t.id, { title: v }));
-      } catch {
-        await loadTasks().catch(() => {});
-      }
+      const listId = state.listId;
+      await mutate(() => call(window.gt.update(listId, t.id, { title: v })));
     } else render();
   };
   input.onkeydown = (e) => {
@@ -307,14 +405,12 @@ function startEdit(t, titleEl) {
 }
 
 async function removeTask(t) {
+  if (t._tmp) return;
   if (!confirm(`"${t.title}" 할 일을 삭제할까요?`)) return;
   state.tasks = state.tasks.filter((x) => x.id !== t.id && x.parent !== t.id);
   render();
-  try {
-    await call(window.gt.remove(state.listId, t.id));
-  } catch {
-    await loadTasks().catch(() => {});
-  }
+  const listId = state.listId;
+  await mutate(() => call(window.gt.remove(listId, t.id)));
 }
 
 $('addForm').onsubmit = async (e) => {
@@ -325,11 +421,20 @@ $('addForm').onsubmit = async (e) => {
   if ($('addDue').value) task.due = $('addDue').value + 'T00:00:00.000Z';
   $('addTitle').value = '';
   $('addDue').value = '';
-  try {
-    const created = await call(window.gt.add(state.listId, task));
-    state.tasks.push(created);
-    render();
-  } catch {}
+  // 저장을 기다리지 않고 바로 화면에 보여 줌 (Google처럼 맨 위에)
+  const tmp = { ...task, id: 'tmp-' + Date.now(), status: 'needsAction', position: '', _tmp: true };
+  const listId = state.listId;
+  state.tasks.push(tmp);
+  render();
+  await mutate(async () => {
+    try {
+      const created = await call(window.gt.add(listId, task));
+      if (listId === state.listId) state.tasks = state.tasks.map((x) => (x === tmp ? created : x));
+    } finally {
+      state.tasks = state.tasks.filter((x) => x !== tmp); // 실패하면 임시 항목 제거
+      if (listId === state.listId) render();
+    }
+  });
 };
 $('addDue').onkeydown = (e) => {
   if (e.key === 'Enter') $('addForm').requestSubmit();
@@ -338,7 +443,7 @@ $('addDue').onkeydown = (e) => {
 $('listSelect').onchange = async (e) => {
   state.listId = e.target.value;
   window.gt.setSetting('listId', state.listId);
-  state.tasks = [];
+  state.tasks = cachedTasks(state.listId) || []; // 저장해 둔 것 먼저 보여 주고 새로 받기
   render();
   await loadTasks().catch(() => {});
 };
@@ -604,13 +709,13 @@ $('btnLogin').onclick = async () => {
   }
 };
 
-window.gt.onRefresh(() => refreshAll());
+window.gt.onRefresh(() => refreshAll(true)); // 쪽지 동기화·트레이 새로고침·절전 해제
 window.gt.onAuthChanged(() => init());
 
 // ---------- boot ----------
-let poll;
 async function init() {
-  clearInterval(poll);
+  pollOn = false;
+  clearTimeout(poll);
   const r = await window.gt.status();
   const s = r.data;
   state.listId = s.settings.listId;
@@ -632,16 +737,28 @@ async function init() {
     return;
   }
   if (!s.loggedIn) {
+    localStorage.removeItem(CACHE_KEY); // 로그아웃하면 저장해 둔 할 일도 지움
+    state.lists = [];
+    state.tasks = [];
+    lastSync = 0;
     showView('viewLogin');
     return;
   }
   showView('viewTasks');
+  // 마지막으로 받은 목록·할 일을 먼저 그리고, 뒤에서 새로 받아 바꿈
+  const c = readCache();
+  if (!state.lists.length && c?.lists?.length) {
+    state.lists = c.lists;
+    if (!state.lists.find((l) => l.id === state.listId)) state.listId = state.lists[0].id;
+    state.tasks = cachedTasks(state.listId) || [];
+    renderLists();
+    render();
+  }
+  pollOn = true;
   await refreshAll();
-  poll = setInterval(() => refreshAll(true), REFRESH_MS);
+  schedulePoll();
 }
 
-window.addEventListener('focus', () => {
-  if (!$('viewTasks').classList.contains('hidden')) refreshAll(true);
-});
+window.addEventListener('focus', refreshIfStale);
 
 init();
