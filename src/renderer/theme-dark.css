@@ -68,16 +68,21 @@ html[data-theme="dark"] input.text:focus,
 html[data-theme="dark"] body.roster textarea:focus { border-color: #bdbdbd; }
 html[data-theme="dark"] .field-label { color: #b5b5b5; }
 
-/* 학사일정 (무채색, 주말·휴일만 빨강) */
-html[data-theme="dark"] .month { color: #ececec; }
-html[data-theme="dark"] .day.today .num { background: #ececec; color: #1e1e1e; }
-html[data-theme="dark"] .day.today.red .num { background: #e06666; color: #fff; }
-html[data-theme="dark"] .day.selected { border-color: #d0d0d0; background: rgba(255, 255, 255, 0.1); }
-html[data-theme="dark"] .dot { background: #9a9a9a; }
-html[data-theme="dark"] .dot.red { background: #f28b82; }
-html[data-theme="dark"] .day .ev { color: #b5b5b5; }
-html[data-theme="dark"] .list-head { color: #b5b5b5; }
-html[data-theme="dark"] .event .when,
-html[data-theme="dark"] .event .sub { color: #9a9a9a; }
-html[data-theme="dark"] .dday { color: #d6d6d6; }
-html[data-theme="dark"] .dday.now { color: #fff; }
+/* 캘린더·학사일정 (화면은 무채색, 주말·휴일만 빨강 / 내 일정 색은 사용자가 고른 색 그대로) */
+html[data-theme="dark"] body.cal .month { color: #ececec; }
+html[data-theme="dark"] body.cal .today > .num,
+html[data-theme="dark"] body.cal .today .wlabel .num { background: #ececec; color: #1e1e1e; }
+html[data-theme="dark"] body.cal .today.red > .num,
+html[data-theme="dark"] body.cal .today.red .wlabel .num { background: #e06666; color: #fff; }
+html[data-theme="dark"] body.cal .cell.selected,
+html[data-theme="dark"] body.cal .wrow.selected { border-color: #bdbdbd; background: rgba(255, 255, 255, 0.07); }
+html[data-theme="dark"] body.cal .addbtn { background: rgba(255, 255, 255, 0.12); color: #ececec; }
+html[data-theme="dark"] body.cal .addbtn:hover { background: rgba(255, 255, 255, 0.2); }
+html[data-theme="dark"] body.cal .menu,
+html[data-theme="dark"] body.cal .sheet { background: #2b2b2b; border-color: rgba(255, 255, 255, 0.12); }
+html[data-theme="dark"] body.cal .menu-row input { accent-color: #d0d0d0; }
+html[data-theme="dark"] body.cal .ed-input:focus,
+html[data-theme="dark"] body.cal .ed-dates input:focus { border-color: #bdbdbd; }
+html[data-theme="dark"] body.cal #btnPin.on { background: rgba(255, 255, 255, 0.16); }
+html[data-theme="dark"] body.cal .event .sub,
+html[data-theme="dark"] body.cal .more { color: #9a9a9a; }

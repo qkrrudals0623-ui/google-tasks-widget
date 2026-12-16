@@ -29,7 +29,7 @@ const defaults = {
   ttDataDir: null, // 컴시간 알리미 데이터 폴더 (null = 자동 검색)
   meal: null, // 급식 창 설정 (mealDefaults 참고)
   roster: null, // 명렬표 창 설정 { open, bounds } (학생 명단은 roster.json에 따로 저장)
-  calendar: null, // 학사일정 창 설정 { open, bounds } (학교는 settings.meal.school 공용, 일정은 calendar-cache.json)
+  calendar: null, // 캘린더 창 설정 { open, bounds, view, showNeis } (학교는 settings.meal.school 공용, 학사일정은 calendar-cache.json, 내 일정은 calendar-events.json)
   ttEnabled: true, // 설정 > 위젯 관리 > 시간표
   theme: 'system', // 'system' | 'light' | 'dark'
   font: 'suite', // FONTS 키
@@ -82,15 +82,17 @@ function loadSettings() {
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
-  settings.calendar = { open: false, bounds: null, ...settings.calendar };
+  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, ...settings.calendar };
   // 📨 메신저 쪽지 수집 (원하는 사람만 켬) — enabled, dir, tool('claude'|'codex'), profile, last
   settings.messenger = {
     enabled: false, dir: null, tool: 'claude', profile: {}, last: null,
     aiAuto: true, // 2시간마다 PC의 Claude Code / Codex로 자동 분류 (방법 A)
     aiLast: null, // { at, ok, message|error }
     aiSig: '', // 마지막으로 분류한 쪽지 파일 상태 (새 쪽지가 없으면 건너뜀)
+    cliPath: {}, // { claude?, codex? } 자동으로 못 찾을 때 사용자가 직접 고른 실행 파일
     ...settings.messenger,
   };
+  for (const t of ['claude', 'codex']) messenger.setCustomCli(t, settings.messenger.cliPath?.[t]);
 }
 
 // 따로 쓰던 "급식 위젯"의 학교 설정을 처음 한 번 가져온다
@@ -572,7 +574,72 @@ function sendToCal(channel, ...args) {
   if (calAlive() && !calWin.webContents.isLoading()) calWin.webContents.send(channel, ...args);
 }
 
-const calSettingsView = () => ({ school: settings.meal.school, alwaysOnTop: settings.alwaysOnTop });
+const calSettingsView = () => ({
+  school: settings.meal.school,
+  alwaysOnTop: settings.alwaysOnTop,
+  view: settings.calendar.view,
+  showNeis: settings.calendar.showNeis,
+});
+
+// ---------- 내 일정 (이 PC에만 저장: userData\calendar-events.json) ----------
+// 일정 { id, title, start:'YYYY-MM-DD', end:'YYYY-MM-DD'(포함), color, memo, createdAt, updatedAt, deleted?, googleId? }
+// 나중에 Google 캘린더와 연동할 수 있도록: 하루 종일 일정 형식(날짜만), 삭제는 deleted 표시(동기화용)로 남김,
+// googleId 칸은 비워 둠. (Google은 end가 "다음 날"(미포함)이므로 연동 시 +1일 변환 필요)
+const CAL_COLORS = ['blue', 'green', 'red', 'orange', 'yellow', 'teal', 'purple', 'gray'];
+const calEventsFile = () => path.join(app.getPath('userData'), 'calendar-events.json');
+let calEvents = null;
+
+function loadCalEvents() {
+  if (!calEvents) {
+    const d = readJsonSafe(calEventsFile());
+    calEvents = Array.isArray(d?.events) ? d.events : [];
+  }
+  return calEvents;
+}
+
+function saveCalEvents() {
+  // 지운 일정 표시는 90일 지나면 정리
+  const old = Date.now() - 90 * 86400000;
+  calEvents = calEvents.filter((e) => !e.deleted || e.updatedAt > old);
+  writeJsonSafe(calEventsFile(), { version: 1, events: calEvents });
+}
+
+const isDay = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+
+function calEventSave(ev) {
+  const list = loadCalEvents();
+  const title = String(ev?.title || '').trim().slice(0, 200);
+  if (!title) throw new Error('제목을 입력해 주세요');
+  if (!isDay(ev.start)) throw new Error('시작일이 올바르지 않아요');
+  let end = isDay(ev.end) ? ev.end : ev.start;
+  if (end < ev.start) end = ev.start;
+  const now = Date.now();
+  const clean = {
+    title,
+    start: ev.start,
+    end,
+    color: CAL_COLORS.includes(ev.color) ? ev.color : 'blue',
+    memo: String(ev.memo || '').slice(0, 2000),
+    updatedAt: now,
+  };
+  const cur = ev.id && list.find((e) => e.id === ev.id);
+  if (cur) {
+    Object.assign(cur, clean);
+    saveCalEvents();
+    return cur;
+  }
+  const item = { id: require('crypto').randomUUID(), ...clean, createdAt: now, googleId: null };
+  list.push(item);
+  saveCalEvents();
+  return item;
+}
+
+function calEventDelete(id) {
+  const cur = loadCalEvents().find((e) => e.id === id);
+  if (!cur) return;
+  Object.assign(cur, { deleted: true, updatedAt: Date.now() });
+  saveCalEvents();
+}
 
 const allWindows = () => [win, mealWin, rosterWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
@@ -733,7 +800,7 @@ function buildTrayMenu() {
         click: (item) => (item.checked ? showMeal() : hideMeal()),
       },
       {
-        label: '🗓 학사일정',
+        label: '🗓 캘린더 (학사일정)',
         type: 'checkbox',
         checked: settings.calendar.open,
         click: (item) => (item.checked ? showCal() : hideCal()),
@@ -893,6 +960,15 @@ function registerIpc() {
   // 학사일정
   ipcMain.handle('cal-settings', wrap(async () => calSettingsView()));
   ipcMain.handle('cal-month', wrap((ym, force) => calMonth(String(ym), !!force)));
+  ipcMain.handle('cal-set-setting', wrap(async (key, value) => {
+    if (key === 'view' && ['month', 'week', 'day'].includes(value)) settings.calendar.view = value;
+    else if (key === 'showNeis') settings.calendar.showNeis = !!value;
+    else return;
+    saveSettings();
+  }));
+  ipcMain.handle('cal-events', wrap(async () => loadCalEvents().filter((e) => !e.deleted)));
+  ipcMain.handle('cal-event-save', wrap(async (ev) => calEventSave(ev)));
+  ipcMain.handle('cal-event-delete', wrap(async (id) => calEventDelete(String(id))));
   ipcMain.handle('cal-search-school', wrap((name) => neis.searchSchool(name, settings.meal.apiKey)));
   ipcMain.handle('cal-set-school', wrap(async (school) => {
     settings.meal.school = school; // 급식 창과 같은 학교
@@ -1004,6 +1080,41 @@ function registerIpc() {
     await runMessengerAI(true);
     return msgState();
   }));
+  // 자동으로 못 찾을 때: codex.exe / claude.exe 직접 고르기 → 실행 확인 후 저장 (null이면 지움)
+  ipcMain.handle('msg-pick-cli', wrap(async (clear) => {
+    const m = settings.messenger;
+    const tool = m.tool;
+    if (clear) {
+      m.cliPath = { ...m.cliPath, [tool]: null };
+      messenger.setCustomCli(tool, null);
+      saveSettings();
+      return msgState();
+    }
+    const { dialog } = require('electron');
+    const r = await dialog.showOpenDialog(win, {
+      title: `${tool === 'codex' ? 'codex' : 'claude'} 실행 파일 고르기`,
+      properties: ['openFile'],
+      filters: [{ name: '실행 파일', extensions: ['exe', 'cmd'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return msgState();
+    const p = r.filePaths[0];
+    const v = messenger.verifyCli(tool, p);
+    if (!v) throw new Error(tool === 'codex'
+      ? '이 파일은 Codex로 실행되지 않아요. codex.exe를 골라 주세요.'
+      : '이 파일은 Claude Code가 아니에요. (Claude 데스크톱 앱의 claude.exe는 쓸 수 없어요)');
+    m.cliPath = { ...m.cliPath, [tool]: p };
+    messenger.setCustomCli(tool, p);
+    saveSettings();
+    return msgState();
+  }));
+  // 설치 안내 열기 — 정해 둔 공식 주소만
+  ipcMain.handle('msg-open-install', wrap(async (tool) => {
+    const { shell } = require('electron');
+    const url = tool === 'codex'
+      ? 'ms-windows-store://search/?query=Codex%20OpenAI'
+      : 'https://code.claude.com/docs/en/setup';
+    await shell.openExternal(url);
+  }));
 }
 
 // ---------- 📨 messenger ----------
@@ -1026,7 +1137,7 @@ function msgState() {
     aiAuto: m.aiAuto,
     aiLast: m.aiLast,
     aiRunning: messenger.aiRunning(),
-    cli: { claude: !!messenger.findCli('claude'), codex: !!messenger.findCli('codex') },
+    cli: messenger.cliStatus(),
   };
 }
 

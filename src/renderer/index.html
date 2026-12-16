@@ -67,7 +67,7 @@
       <div class="set-group">
         <div class="set-head">위젯 관리</div>
         <label class="set-row"><input type="checkbox" id="optMeal" /> <span>🍱 급식</span></label>
-        <label class="set-row"><input type="checkbox" id="optCalendar" /> <span>🗓 학사일정</span></label>
+        <label class="set-row"><input type="checkbox" id="optCalendar" /> <span>🗓 캘린더 (학사일정)</span></label>
         <label class="set-row"><input type="checkbox" id="optRoster" /> <span>📋 명렬표</span></label>
         <label class="set-row">
           <input type="checkbox" id="optTimetable" /> <span>📅 시간표</span>
@@ -125,6 +125,11 @@
             <button data-tool="codex" type="button">Codex</button>
           </div>
           <div id="msgCliMsg" class="muted msg-cli"></div>
+          <div class="msg-actions msg-cli-actions">
+            <button id="btnMsgInstall" class="link hidden" type="button"></button>
+            <button id="btnMsgPickCli" class="link" type="button"></button>
+            <button id="btnMsgClearCli" class="link hidden" type="button">직접 고른 파일 지우기</button>
+          </div>
           <div class="msg-step">③ 자동 분류</div>
           <label class="set-row">
             <input type="checkbox" id="optMsgAuto" />

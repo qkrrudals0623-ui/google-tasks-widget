@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
-  <title>학사일정</title>
+  <title>캘린더</title>
   <link rel="stylesheet" href="calendar.css" />
   <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="theme-light.css" />
@@ -13,10 +13,10 @@
 <body class="cal">
   <div class="card">
     <header class="titlebar">
-      <div id="schoolName" class="cal-school" title="클릭하여 학교 변경">🗓 학사일정</div>
+      <div id="schoolName" class="cal-school" title="클릭하여 학교 변경">🗓 캘린더</div>
       <div class="actions">
         <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
-        <button id="btnRefresh" class="icon" title="새로고침">⟳</button>
+        <button id="btnRefresh" class="icon" title="학사일정 새로고침">⟳</button>
         <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
       </div>
     </header>
@@ -24,37 +24,75 @@
     <!-- 학교 선택 (급식 창과 같은 학교를 씀) -->
     <section id="viewSchool" class="view hidden">
       <h3>학교 선택</h3>
-      <p class="muted">급식 창과 같은 학교로 함께 바뀝니다.</p>
+      <p class="muted">나이스 학사일정을 가져올 학교예요. 급식 창과 같은 학교로 함께 바뀝니다.</p>
       <form id="searchForm" class="search">
         <input id="searchInput" type="text" placeholder="학교 이름 (예: 창원중앙고)" autocomplete="off" />
         <button class="primary" type="submit">검색</button>
       </form>
       <ul id="schoolList" class="schools"></ul>
       <p id="searchMsg" class="muted"></p>
-      <button id="btnCancelSchool" class="link hidden">← 취소</button>
+      <button id="btnCancelSchool" class="link">← 돌아가기</button>
     </section>
 
-    <!-- 달력 + 목록 -->
+    <!-- 캘린더 -->
     <section id="viewCal" class="view hidden">
-      <div class="monthbar">
-        <button id="btnPrev" class="icon" title="이전 달">◀</button>
-        <button id="monthLabel" class="month" title="클릭하여 이번 달로"></button>
-        <button id="btnNext" class="icon" title="다음 달">▶</button>
+      <div class="navbar">
+        <button id="btnPrev" class="icon" title="이전">◀</button>
+        <button id="navLabel" class="month" title="클릭하여 오늘로"></button>
+        <button id="btnNext" class="icon" title="다음">▶</button>
+        <div id="viewSeg" class="seg">
+          <button data-view="month" type="button" title="월간">월</button>
+          <button data-view="week" type="button" title="주간">주</button>
+          <button data-view="day" type="button" title="일간">일</button>
+        </div>
+        <button id="btnMenu" class="icon" title="캘린더 설정">⚙</button>
       </div>
-      <div class="weekdays">
-        <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+      <div id="menu" class="menu hidden">
+        <label class="menu-row"><input type="checkbox" id="optNeis" /> <span>나이스 학사일정 표시</span></label>
+        <button id="btnSchool" class="menu-row" type="button">🏫 <span id="menuSchool">학교 선택</span></button>
       </div>
-      <div id="grid" class="grid"></div>
-      <div class="list-head">
-        <span id="listTitle"></span>
-        <button id="btnListBack" class="link hidden" type="button">다가오는 일정 ↩</button>
+
+      <div id="monthView" class="monthview">
+        <div class="weekdays">
+          <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+        </div>
+        <div id="grid" class="mgrid"></div>
       </div>
-      <ul id="list" class="events"></ul>
+
+      <div id="weekView" class="weekview hidden"></div>
+
+      <div id="dayPanel" class="daypanel">
+        <div class="panel-head">
+          <span id="dayTitle"></span>
+          <button id="btnAdd" class="addbtn" type="button" title="새 일정 (날짜 더블클릭으로도 추가)">＋ 새 일정</button>
+        </div>
+        <ul id="dayList" class="events"></ul>
+      </div>
     </section>
 
     <footer>
       <span id="statusMsg" class="muted"></span>
     </footer>
+
+    <!-- 일정 쓰기/고치기 -->
+    <div id="editor" class="overlay hidden">
+      <form id="edForm" class="sheet" autocomplete="off">
+        <div id="edHead" class="ed-head">새 일정</div>
+        <input id="edName" class="ed-input" type="text" placeholder="제목" maxlength="200" />
+        <div class="ed-dates">
+          <label>시작 <input id="edStart" type="date" required /></label>
+          <label>종료 <input id="edEnd" type="date" required /></label>
+        </div>
+        <div id="edColors" class="colors"></div>
+        <textarea id="edMemo" class="ed-input" rows="3" placeholder="메모 (선택)" maxlength="2000"></textarea>
+        <div class="ed-btns">
+          <button id="edDelete" class="link danger" type="button">삭제</button>
+          <span class="sp"></span>
+          <button id="edCancel" class="ghost" type="button">취소</button>
+          <button class="primary" type="submit">저장</button>
+        </div>
+      </form>
+    </div>
   </div>
   <script src="calendar.js"></script>
 </body>

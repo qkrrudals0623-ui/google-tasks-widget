@@ -583,10 +583,22 @@ function renderMsg(s) {
   // AI 설치 여부
   const names = { claude: 'Claude Code', codex: 'Codex' };
   const has = s.cli?.[s.tool];
-  $('msgCliMsg').textContent = has
-    ? `✅ ${names[s.tool]}가 설치되어 있어요`
-    : `❌ ${names[s.tool]}가 이 PC에 없어요. 설치하고 로그인한 뒤 사용하세요.` +
-      (s.cli?.[s.tool === 'claude' ? 'codex' : 'claude'] ? ` (${names[s.tool === 'claude' ? 'codex' : 'claude']}는 설치되어 있어요)` : '');
+  const other = s.tool === 'claude' ? 'codex' : 'claude';
+  let cliMsg;
+  if (has) cliMsg = `✅ ${names[s.tool]}가 설치되어 있어요` + (s.cli.custom?.[s.tool] ? ' (직접 고른 파일)' : '');
+  else if (s.tool === 'codex') cliMsg = s.cli?.chatgpt
+    ? '❌ ChatGPT 앱만 있고 Codex가 없어요. ChatGPT 앱과 Codex 앱은 달라요 — Microsoft Store에서 「Codex」 앱을 설치하고 로그인하세요.'
+    : '❌ Codex가 이 PC에 없어요. Microsoft Store에서 「Codex」 앱(OpenAI)을 설치하고 로그인하세요.';
+  else cliMsg = s.cli?.claudeDesktop
+    ? '❌ Claude 앱만 있고 Claude Code가 없어요. Claude 앱과 별도로 「Claude Code」를 설치하고 로그인해야 해요.'
+    : '❌ Claude Code가 이 PC에 없어요. 「Claude Code」를 설치하고 로그인하세요.';
+  if (!has && s.cli?.[other]) cliMsg += ` (${names[other]}는 설치되어 있어요)`;
+  $('msgCliMsg').textContent = cliMsg;
+  $('btnMsgInstall').classList.toggle('hidden', !!has);
+  $('btnMsgInstall').textContent = s.tool === 'codex' ? 'Microsoft Store에서 Codex 찾기' : 'Claude Code 설치 안내 열기';
+  $('btnMsgPickCli').classList.toggle('hidden', !!has && !s.cli.custom?.[s.tool]);
+  $('btnMsgPickCli').textContent = `${s.tool === 'codex' ? 'codex.exe' : 'claude.exe'} 직접 찾기…`;
+  $('btnMsgClearCli').classList.toggle('hidden', !s.cli?.custom?.[s.tool]);
   $('optMsgAuto').checked = s.aiAuto;
   $('btnMsgRunAI').disabled = !has || s.aiRunning;
   $('btnMsgRunAI').textContent = s.aiRunning ? '⏳ 분류 중…' : '▶ 지금 분류하기';
@@ -624,6 +636,19 @@ $('msgToolSeg').onclick = async (e) => {
   const tool = e.target.closest('button')?.dataset.tool;
   if (!tool) return;
   const r = await window.gt.msgSet({ tool });
+  if (r.ok) renderMsg(r.data);
+};
+$('btnMsgInstall').onclick = () => {
+  const tool = $('msgToolSeg').querySelector('button.on')?.dataset.tool || 'claude';
+  window.gt.msgOpenInstall(tool);
+};
+$('btnMsgPickCli').onclick = async () => {
+  const r = await window.gt.msgPickCli();
+  if (r.ok) { renderMsg(r.data); if (r.data.cli?.custom?.[r.data.tool]) setStatus('✅ 실행 확인 완료 — 이 파일로 분류할게요'); }
+  else setStatus('⚠ ' + r.error, true);
+};
+$('btnMsgClearCli').onclick = async () => {
+  const r = await window.gt.msgPickCli(true);
   if (r.ok) renderMsg(r.data);
 };
 $('btnMsgPrompt').onclick = async () => {

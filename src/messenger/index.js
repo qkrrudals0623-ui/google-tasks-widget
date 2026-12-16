@@ -74,6 +74,7 @@ const home = process.env.USERPROFILE || '';
 const CLI_CANDIDATES = {
   claude: [
     path.join(home, '.local', 'bin', 'claude.exe'),
+    path.join(home, '.claude', 'local', 'claude.exe'),
     path.join(process.env.APPDATA || '', 'npm', 'claude.cmd'),
   ],
   codex: [
@@ -81,21 +82,93 @@ const CLI_CANDIDATES = {
     path.join(process.env.APPDATA || '', 'npm', 'codex.cmd'),
   ],
 };
+// 주의: Claude 데스크톱 앱의 claude.exe(…\WindowsApps\Claude_…\app\claude.exe)는 Claude Code가 아니다 → 쓰지 않는다.
+
+// 스토어(MSIX) 앱 조사: Codex 앱 안의 codex.exe 위치, ChatGPT·Claude 데스크톱 앱 설치 여부. 10분 캐시.
+let appxCache = null;
+function appxInfo() {
+  if (appxCache && Date.now() - appxCache.at < 10 * 60 * 1000) return appxCache;
+  const info = { at: Date.now(), codexDir: null, chatgpt: false, claudeDesktop: false };
+  try {
+    const ps = "$c=(Get-AppxPackage -Name OpenAI.Codex).InstallLocation;" +
+      "$g=[bool](Get-AppxPackage -Name '*ChatGPT*');$a=[bool](Get-AppxPackage -Name 'Claude');" +
+      "@{codex=\"$c\";chatgpt=$g;claude=$a}|ConvertTo-Json -Compress";
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps],
+      { windowsHide: true, timeout: 10000, encoding: 'utf8' });
+    const j = JSON.parse(out.trim());
+    info.codexDir = j.codex || null;
+    info.chatgpt = !!j.chatgpt;
+    info.claudeDesktop = !!j.claude;
+  } catch {}
+  const la = process.env.LOCALAPPDATA || '';
+  if (!info.chatgpt) info.chatgpt = fs.existsSync(path.join(la, 'Microsoft', 'WindowsApps', 'chatgpt-desktop.exe'));
+  if (!info.claudeDesktop) info.claudeDesktop = fs.existsSync(path.join(la, 'AnthropicClaude'))
+    || fs.existsSync(path.join(la, 'Microsoft', 'WindowsApps', 'claude-desktop.exe'));
+  appxCache = info;
+  return info;
+}
+
+// 실제로 실행되는지 확인 (--version). Claude는 "Claude Code"라고 나와야 함(데스크톱 앱 exe 오선택 방지)
+function verifyCli(tool, p) {
+  // 데스크톱 앱 exe는 실행하면 창이 뜨므로 아예 시도하지 않는다
+  if (/\\WindowsApps\\Claude_|\\AnthropicClaude\\|chatgpt/i.test(p)) return null;
+  try {
+    const out = execFileSync(p, ['--version'], {
+      windowsHide: true, timeout: 20000, encoding: 'utf8', shell: /\.cmd$/i.test(p), stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const v = out.trim().split(/\r?\n/)[0] || '';
+    if (tool === 'claude' && !/claude code/i.test(v)) return null;
+    if (tool === 'codex' && !/codex/i.test(v)) return null;
+    return v;
+  } catch {
+    return null;
+  }
+}
+
+// 사용자가 "직접 찾기"로 고른 경로 (main.js가 설정에서 넣어 줌)
+const customCli = {};
+function setCustomCli(tool, p) {
+  customCli[tool] = p || null;
+  delete cliCache[tool];
+}
 
 const cliCache = {}; // tool -> { at, path }
 function findCli(tool) {
   const c = cliCache[tool];
   if (c && Date.now() - c.at < 60 * 1000) return c.path;
   let found = null;
-  for (const p of CLI_CANDIDATES[tool] || []) if (p && fs.existsSync(p)) { found = p; break; }
+  if (customCli[tool] && fs.existsSync(customCli[tool])) found = customCli[tool];
+  if (!found) for (const p of CLI_CANDIDATES[tool] || []) if (p && fs.existsSync(p)) { found = p; break; }
   if (!found) {
     try {
       const out = execFileSync('where.exe', [tool], { windowsHide: true, timeout: 5000, encoding: 'utf8' });
-      found = out.split(/\r?\n/).map((s) => s.trim()).find((s) => /\.(exe|cmd)$/i.test(s)) || null;
+      found = out.split(/\r?\n/).map((s) => s.trim())
+        .find((s) => /\.(exe|cmd)$/i.test(s) && !/\\WindowsApps\\Claude_/i.test(s)) || null;
     } catch {}
+  }
+  if (!found && tool === 'codex') {
+    // Codex 앱(Microsoft Store)에 들어 있는 CLI — 이 PC에서 직접 실행되는 것 확인함
+    const d = appxInfo().codexDir;
+    const p = d && path.join(d, 'app', 'resources', 'codex.exe');
+    if (p && fs.existsSync(p)) found = p;
   }
   cliCache[tool] = { at: Date.now(), path: found };
   return found;
+}
+
+// 설정 화면용: 어떤 AI가 있는지 + 데스크톱 앱만 있는 경우 구분
+function cliStatus() {
+  const claude = findCli('claude');
+  const codex = findCli('codex');
+  const a = !claude || !codex ? appxInfo() : {};
+  return {
+    claude: !!claude,
+    codex: !!codex,
+    claudePath: claude, codexPath: codex,
+    claudeDesktop: !claude && !!a.claudeDesktop, // Claude 앱만 있고 Claude Code는 없음
+    chatgpt: !codex && !!a.chatgpt, // ChatGPT 앱만 있고 Codex는 없음
+    custom: { claude: customCli.claude || null, codex: customCli.codex || null },
+  };
 }
 
 // 쪽지 파일이 바뀌었는지 확인용 서명 (새 쪽지가 없으면 AI를 돌리지 않음)
@@ -349,6 +422,6 @@ async function sync(dir, api) {
 
 module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS,
-  findCli, runAI, stopAI, aiRunning, messagesSignature,
-  _test: { listOf, toTask, shouldMove, hashOf },
+  findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
+  _test: { listOf, toTask, shouldMove, hashOf, appxInfo },
 };
