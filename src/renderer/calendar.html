@@ -12,14 +12,28 @@
 </head>
 <body class="cal">
   <div class="card">
-    <header class="titlebar">
-      <div id="schoolName" class="cal-school" title="클릭하여 학교 변경">🗓 캘린더</div>
-      <div class="actions">
-        <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
-        <button id="btnRefresh" class="icon" title="학사일정 새로고침">⟳</button>
-        <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
+    <!-- 머리줄: 12월 ◀ ▶ · [월 주 일] ＋ ⚙ 📌 — (빈 곳을 잡고 창 이동) -->
+    <header class="head">
+      <button id="navLabel" class="title" title="오늘로"></button>
+      <button id="btnPrev" class="icon nav" title="이전">‹</button>
+      <button id="btnNext" class="icon nav" title="다음">›</button>
+      <span class="grow"></span>
+      <div id="viewSeg" class="seg">
+        <button data-view="day" type="button" title="일간">일</button>
+        <button data-view="week" type="button" title="주간">주</button>
+        <button data-view="month" type="button" title="월간">월</button>
       </div>
+      <button id="btnAdd" class="icon add" title="새 일정 (날짜 두 번 누르기로도 추가)">＋</button>
+      <button id="btnMenu" class="icon" title="캘린더 설정">⚙</button>
+      <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
+      <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
     </header>
+
+    <div id="menu" class="menu hidden">
+      <label class="menu-row"><input type="checkbox" id="optNeis" /> <span>나이스 학사일정 표시</span></label>
+      <button id="btnSchool" class="menu-row" type="button">🏫 <span id="menuSchool">학교 선택</span></button>
+      <button id="btnRefresh" class="menu-row" type="button">⟳ <span>학사일정 새로고침</span></button>
+    </div>
 
     <!-- 학교 선택 (급식 창과 같은 학교를 씀) -->
     <section id="viewSchool" class="view hidden">
@@ -36,36 +50,26 @@
 
     <!-- 캘린더 -->
     <section id="viewCal" class="view hidden">
-      <div class="navbar">
-        <button id="btnPrev" class="icon" title="이전">◀</button>
-        <button id="navLabel" class="month" title="클릭하여 오늘로"></button>
-        <button id="btnNext" class="icon" title="다음">▶</button>
-        <div id="viewSeg" class="seg">
-          <button data-view="month" type="button" title="월간">월</button>
-          <button data-view="week" type="button" title="주간">주</button>
-          <button data-view="day" type="button" title="일간">일</button>
-        </div>
-        <button id="btnMenu" class="icon" title="캘린더 설정">⚙</button>
-      </div>
-      <div id="menu" class="menu hidden">
-        <label class="menu-row"><input type="checkbox" id="optNeis" /> <span>나이스 학사일정 표시</span></label>
-        <button id="btnSchool" class="menu-row" type="button">🏫 <span id="menuSchool">학교 선택</span></button>
-      </div>
-
+      <!-- 월간: 날짜 밑에 색 줄, 고른 주만 일정 글자 -->
       <div id="monthView" class="monthview">
         <div class="weekdays">
-          <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+          <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span>
         </div>
         <div id="grid" class="mgrid"></div>
       </div>
 
-      <div id="weekView" class="weekview hidden"></div>
-
-      <div id="dayPanel" class="daypanel">
-        <div class="panel-head">
-          <span id="dayTitle"></span>
-          <button id="btnAdd" class="addbtn" type="button" title="새 일정 (날짜 더블클릭으로도 추가)">＋ 새 일정</button>
+      <!-- 주간: 한 줄 7칸, 날짜 밑에 일정 글자 -->
+      <div id="weekView" class="weekview hidden">
+        <div class="weekdays">
+          <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span><span class="sun">일</span>
         </div>
+        <div id="weekGrid" class="mgrid"></div>
+      </div>
+
+      <!-- 일간: 요일 + 큰 날짜 + 그날 일정 -->
+      <div id="dayView" class="dayview hidden">
+        <div id="dayWd" class="day-wd"></div>
+        <div id="dayNum" class="day-num"></div>
         <ul id="dayList" class="events"></ul>
       </div>
     </section>

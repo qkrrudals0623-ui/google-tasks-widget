@@ -86,3 +86,6 @@ html[data-theme="dark"] body.cal .ed-dates input:focus { border-color: #bdbdbd; 
 html[data-theme="dark"] body.cal #btnPin.on { background: rgba(255, 255, 255, 0.16); }
 html[data-theme="dark"] body.cal .event .sub,
 html[data-theme="dark"] body.cal .more { color: #9a9a9a; }
+
+/* 캘린더: 고른 날짜는 은은하게 */
+html[data-theme="dark"] body.cal .cell.selected { background: rgba(255, 255, 255, 0.05); }

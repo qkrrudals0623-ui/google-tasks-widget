@@ -1,4 +1,5 @@
-/* 캘린더 창 (기본 = 어두운 색, 라이트/다크는 theme-*.css 에서 덮어씀) */
+/* 캘린더 창 (기본 = 어두운 색, 라이트/다크는 theme-*.css 에서 덮어씀)
+   일간(작은 정사각형) · 주간(넓고 낮은 줄) · 월간(큰 달력: 날짜 밑 색 줄) */
 * { box-sizing: border-box; }
 input, select, button, textarea { font-family: inherit; }
 html, body {
@@ -14,92 +15,64 @@ html, body {
 }
 .hidden { display: none !important; }
 .muted { color: #9aa0a6; font-size: 12px; }
-.center { text-align: center; padding: 14px 0; }
 
 .card {
   position: absolute; inset: 6px;
   display: flex; flex-direction: column;
   background: rgba(32, 33, 36, var(--card-alpha, 0.94));
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 16px;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
 
-.titlebar {
-  display: flex; align-items: center; gap: 6px;
-  padding: 8px 8px 8px 12px;
-  background: rgba(52, 168, 83, 0.2);
+/* 머리줄: 빈 곳을 잡고 창 이동 */
+.head {
+  display: flex; align-items: center; gap: 2px;
+  padding: 8px 8px 2px 14px; flex: none;
   -webkit-app-region: drag;
 }
-.titlebar button, .titlebar .cal-school { -webkit-app-region: no-drag; }
-.cal-school {
-  flex: 0 1 auto; min-width: 0; margin-right: auto;
-  font-size: 14px; font-weight: 700; color: #fff;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  cursor: pointer; border-radius: 6px; padding: 2px 4px;
+.head button, .head .seg { -webkit-app-region: no-drag; }
+.head .grow { flex: 1; }
+.title {
+  background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px 0 0;
+  font-size: 18px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap;
 }
-.cal-school:hover { background: rgba(255, 255, 255, 0.08); }
-.actions { display: flex; gap: 2px; flex: none; }
 button.icon {
-  width: 26px; height: 26px; flex: none;
+  width: 24px; height: 24px; flex: none;
   border: none; border-radius: 6px;
   background: transparent; color: #bdc1c6;
-  font-size: 14px; cursor: pointer;
+  font-size: 13px; cursor: pointer; padding: 0;
 }
 button.icon:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
-#btnPin { filter: grayscale(1); opacity: 0.55; font-size: 13px; }
-#btnPin.on { filter: none; opacity: 1; background: rgba(129, 201, 149, 0.2); }
+button.icon.nav { font-size: 17px; width: 20px; }
+button.icon.add { font-size: 18px; font-weight: 700; color: #e8eaed; }
+#btnPin { filter: grayscale(1); opacity: 0.55; font-size: 12px; }
+#btnPin.on { filter: none; opacity: 1; background: rgba(255, 255, 255, 0.14); }
+.seg { display: flex; flex: none; margin: 0 2px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; overflow: hidden; }
+.seg button { border: none; background: none; color: #bdc1c6; cursor: pointer; font-size: 11px; padding: 2px 6px; }
+.seg button + button { border-left: 1px solid rgba(255, 255, 255, 0.14); }
+.seg button.on { background: rgba(255, 255, 255, 0.16); color: #fff; font-weight: 700; }
+
 button.primary {
-  background: #1e8e3e; color: #fff; border: none;
+  background: #1a73e8; color: #fff; border: none;
   padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
 }
-button.primary:hover { background: #34a853; }
 button.ghost {
   background: none; color: #bdc1c6; border: 1px solid rgba(255, 255, 255, 0.15);
   padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
 }
-button.link { background: none; border: none; color: #81c995; cursor: pointer; font-size: 12px; padding: 0; }
+button.link { background: none; border: none; color: #8ab4f8; cursor: pointer; font-size: 12px; padding: 0; }
 button.link.danger { color: #f28b82; }
 
-.view { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px; }
+.view { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 4px; }
 .view h3 { margin: 6px 0 6px; }
-#viewCal { display: flex; flex-direction: column; overflow: hidden; position: relative; }
+#viewCal { display: flex; flex-direction: column; overflow: hidden; }
 
-/* 학교 검색 */
-.search { display: flex; gap: 6px; margin-bottom: 8px; }
-.search input {
-  flex: 1; min-width: 0;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px; color: #e8eaed;
-  padding: 6px 8px; font-size: 13px; outline: none;
-}
-.search input:focus { border-color: #81c995; }
-.schools { list-style: none; margin: 0; padding: 0; }
-.school-item { padding: 7px 6px; border-radius: 6px; cursor: pointer; }
-.school-item:hover { background: rgba(255, 255, 255, 0.07); }
-.school-title { font-weight: 700; margin-bottom: 2px; }
-
-/* 상단: ◀ 2026년 12월 ▶ [월 주 일] ⚙ */
-.navbar { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; flex: none; }
-.month {
-  flex: 1; min-width: 0; background: none; border: none; color: #e8eaed;
-  font-size: 14px; font-weight: 700; cursor: pointer; padding: 4px 2px; border-radius: 6px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.month:hover { background: rgba(255, 255, 255, 0.06); }
-.seg { display: flex; flex: none; margin-left: 4px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; overflow: hidden; }
-.seg button {
-  border: none; background: none; color: #bdc1c6; cursor: pointer;
-  font-size: 12px; padding: 3px 7px;
-}
-.seg button + button { border-left: 1px solid rgba(255, 255, 255, 0.14); }
-.seg button.on { background: rgba(129, 201, 149, 0.22); color: #fff; font-weight: 700; }
-
+/* 설정 메뉴 */
 .menu {
   position: absolute; top: 36px; right: 8px; z-index: 20;
-  min-width: 200px; padding: 4px;
+  min-width: 210px; padding: 4px;
   background: #2d2e31; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 8px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
@@ -109,7 +82,19 @@ button.link.danger { color: #f28b82; }
   background: none; border: none; color: inherit; font-size: 13px; text-align: left;
 }
 .menu-row:hover { background: rgba(255, 255, 255, 0.08); }
-.menu-row input { accent-color: #81c995; margin: 0; }
+.menu-row input { margin: 0; }
+
+/* 학교 검색 */
+.search { display: flex; gap: 6px; margin-bottom: 8px; }
+.search input {
+  flex: 1; min-width: 0; background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; color: #e8eaed;
+  padding: 6px 8px; font-size: 13px; outline: none;
+}
+.schools { list-style: none; margin: 0; padding: 0; }
+.school-item { padding: 7px 6px; border-radius: 6px; cursor: pointer; }
+.school-item:hover { background: rgba(255, 255, 255, 0.07); }
+.school-title { font-weight: 700; margin-bottom: 2px; }
 
 /* 일정 색 (--c) */
 .c-blue { --c: #4f8ef7; }
@@ -123,137 +108,113 @@ button.link.danger { color: #f28b82; }
 .c-neis { --c: #9aa0a6; }
 .c-holiday { --c: #e06666; }
 
-/* 월간 */
-.monthview { flex: 1; min-height: 120px; display: flex; flex-direction: column; }
+/* 요일 머리 (월~일) */
 .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); flex: none; }
-.weekdays span { text-align: center; font-size: 11px; color: #9aa0a6; padding: 1px 0 3px; }
-.weekdays .sun, .weekdays .sat { color: #f28b82; }
+.weekdays span { text-align: center; font-size: 10.5px; color: #9aa0a6; padding: 2px 0 2px; letter-spacing: 0.5px; }
+.weekdays .sun { color: #f28b82; }
+.weekdays .sat { color: #8ab4f8; }
+
+/* 월간·주간 공통: 한 주 = 7칸 격자, 첫 줄은 날짜 */
+.monthview, .weekview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .mgrid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .week {
-  flex: 1; min-height: 0; overflow: hidden;
+  flex: 1; min-height: 0; overflow: hidden; position: relative;
   display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
 }
-.cell {
-  min-width: 0;
-  border-radius: 6px; cursor: pointer; text-align: center; padding-top: 2px;
-  border: 1px solid transparent;
-}
-.week { position: relative; }
-.cell:hover { background: rgba(255, 255, 255, 0.05); }
-.cell.other { opacity: 0.4; }
+.cell { min-width: 0; cursor: pointer; text-align: center; padding-top: 3px; border-radius: 8px; }
+.cell:hover { background: rgba(255, 255, 255, 0.04); }
+.cell.other { opacity: 0.35; }
 .num {
-  display: inline-block; font-size: 12px; line-height: 17px;
-  min-width: 20px; height: 17px; padding: 0 3px; border-radius: 5px; text-align: center;
+  display: inline-block; font-size: 13px; line-height: 20px;
+  min-width: 22px; height: 20px; padding: 0 3px; border-radius: 10px; text-align: center;
 }
-.red > .num, .red .wlabel { color: #f28b82; }
-.today > .num, .today .wlabel .num { background: #34a853; color: #fff; font-weight: 700; }
-.today.red > .num, .today.red .wlabel .num { background: #d93025; color: #fff; }
-.cell.selected { border-color: rgba(129, 201, 149, 0.8); background: rgba(129, 201, 149, 0.08); }
+.red > .num { color: #f28b82; }
+.sat > .num { color: #8ab4f8; }
+.cell.selected > .num { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55); }
+.cell.today > .num { background: #e8eaed; color: #202124; font-weight: 700; box-shadow: none; }
 
-/* 막대: 왼쪽 진한 띠 + 연한 배경, 여러 날이면 가로로 이어짐 */
-.bar, .chip {
+/* 월간: 날짜 밑 색 줄 (여러 날이면 이어짐) */
+.line {
+  position: relative; z-index: 1; height: 3px; margin: 1px 4px; align-self: center;
+  background: var(--c); border-radius: 2px; cursor: pointer;
+}
+.line.neis { opacity: 0.55; }
+.line.cont-l { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.line.cont-r { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+/* 고른 주·주간: 일정 글자 (색 글씨, 길면 말줄임) */
+.txt {
   position: relative; z-index: 1; min-width: 0;
-  height: 15px; font-size: 10.5px; line-height: 15px; padding: 0 3px;
-  margin: 0 1px;
-  border-left: 3px solid var(--c);
-  background: color-mix(in srgb, var(--c) 26%, transparent);
-  border-radius: 3px; color: inherit;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  cursor: pointer;
+  font-size: 10.5px; line-height: 15px; font-weight: 700; padding: 0 3px;
+  color: var(--c); text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-.bar:hover, .chip:hover { background: color-mix(in srgb, var(--c) 40%, transparent); }
-.bar.cont-l { border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; padding-left: 4px; }
-.bar.cont-r { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
-.more {
-  position: relative; z-index: 1;
-  font-size: 10px; line-height: 15px; text-align: center; color: #9aa0a6; cursor: pointer;
-}
+.txt.neis { font-weight: 500; }
+.txt.cont-l, .txt.cont-r { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.txt:hover { text-decoration: underline; }
+.more { position: relative; z-index: 1; font-size: 10px; line-height: 14px; text-align: center; color: #9aa0a6; cursor: pointer; }
 .more:hover { color: #fff; }
+.week.mode-text { border-top-color: rgba(255, 255, 255, 0.12); }
 
-/* 주간 */
-.weekview { flex: 1; min-height: 0; overflow-y: auto; }
-.wrow {
-  display: flex; gap: 8px; align-items: flex-start;
-  padding: 5px 4px; border-radius: 6px; cursor: pointer; min-height: 34px;
-  border: 1px solid transparent; border-bottom-color: rgba(255, 255, 255, 0.06);
-}
-.wrow:hover { background: rgba(255, 255, 255, 0.05); }
-.wrow.selected { border-color: rgba(129, 201, 149, 0.8); background: rgba(129, 201, 149, 0.08); }
-.wlabel { flex: none; width: 46px; display: flex; gap: 4px; align-items: center; }
-.wlabel .wd { font-size: 12px; color: inherit; opacity: 0.8; }
-.wchips { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.chip { height: 19px; line-height: 19px; font-size: 12px; margin: 0; }
-
-/* 선택한 날짜 목록 */
-.daypanel {
-  flex: none; max-height: 38%; min-height: 70px; display: flex; flex-direction: column;
-  margin-top: 4px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-.daypanel.full { flex: 1; max-height: none; margin-top: 0; border-top: none; }
-.panel-head {
-  display: flex; justify-content: space-between; align-items: center; gap: 6px;
-  margin-bottom: 4px; flex: none; font-weight: 700; font-size: 12.5px;
-}
-.addbtn {
-  flex: none; border: none; cursor: pointer; font-size: 12px; font-weight: 700;
-  padding: 3px 9px; border-radius: 12px;
-  background: rgba(129, 201, 149, 0.2); color: #c8ebd1;
-}
-.addbtn:hover { background: rgba(129, 201, 149, 0.32); }
+/* 일간: 요일 + 큰 날짜 + 일정 */
+.dayview { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 4px; }
+.day-wd { font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #bdc1c6; }
+.day-num { font-size: 38px; font-weight: 700; line-height: 1.05; margin-bottom: 6px; }
+.day-num.red { color: #f28b82; }
+.day-num.sat { color: #8ab4f8; }
 .events { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
-.event {
-  padding: 5px 7px; margin-bottom: 3px; border-radius: 5px;
-  border-left: 3px solid var(--c);
-  background: color-mix(in srgb, var(--c) 14%, transparent);
-}
+.event { padding: 2px 0 2px 9px; margin-bottom: 7px; border-left: 3px solid var(--c); border-radius: 0; }
 .event.mine { cursor: pointer; }
-.event.mine:hover { background: color-mix(in srgb, var(--c) 26%, transparent); }
-.event .what { word-break: keep-all; line-height: 1.35; }
-.event .sub { font-size: 11px; color: #9aa0a6; white-space: pre-line; margin-top: 1px; user-select: text; }
+.event.mine:hover .what { text-decoration: underline; }
+.event .what { font-size: 14px; font-weight: 700; line-height: 1.3; word-break: keep-all; }
+.event .sub { font-size: 11px; color: #9aa0a6; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { padding: 4px 0; }
 .tag {
-  display: inline-block; margin-left: 4px; padding: 0 5px;
-  font-size: 10px; line-height: 15px; border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.18); color: #bdc1c6; vertical-align: 1px;
+  display: inline-block; margin-left: 4px; padding: 0 5px; font-size: 10px; line-height: 15px;
+  border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18); color: #bdc1c6; vertical-align: 1px; font-weight: 500;
 }
 
 /* 일정 편집 */
 .overlay {
-  position: absolute; inset: 0; z-index: 30;
-  background: rgba(0, 0, 0, 0.45);
+  position: absolute; inset: 0; z-index: 30; background: rgba(0, 0, 0, 0.45);
   display: flex; align-items: center; justify-content: center; padding: 10px;
 }
 .sheet {
   width: 100%; max-width: 340px; max-height: 100%; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 12px; border-radius: 10px;
-  background: #2d2e31; border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px;
+  background: #2d2e31; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 .ed-head { font-weight: 700; font-size: 14px; }
 .ed-input, .ed-dates input {
-  width: 100%; min-width: 0;
-  background: rgba(255, 255, 255, 0.06); color: inherit;
+  width: 100%; min-width: 0; background: rgba(255, 255, 255, 0.06); color: inherit;
   border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px;
   padding: 6px 8px; font-size: 13px; outline: none; resize: vertical;
 }
-.ed-input:focus, .ed-dates input:focus { border-color: #81c995; }
+.ed-input:focus, .ed-dates input:focus { border-color: rgba(255, 255, 255, 0.45); }
 .ed-dates { display: flex; gap: 6px; }
 .ed-dates label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #9aa0a6; }
 .colors { display: flex; gap: 6px; flex-wrap: wrap; }
-.swatch {
-  width: 22px; height: 22px; border-radius: 50%; cursor: pointer;
-  background: var(--c); border: 2px solid transparent; padding: 0;
-}
+.swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; background: var(--c); border: 2px solid transparent; padding: 0; }
 .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
 .ed-btns { display: flex; align-items: center; gap: 6px; }
 .ed-btns .sp { flex: 1; }
 
 footer {
-  padding: 3px 12px 5px; min-height: 20px;
-  display: flex; justify-content: space-between; align-items: center; gap: 6px;
-  white-space: nowrap; overflow: hidden;
+  padding: 0 12px 5px; min-height: 16px; font-size: 11px;
+  display: flex; align-items: center; white-space: nowrap; overflow: hidden;
 }
+footer .muted { font-size: 10.5px; }
 
 ::-webkit-scrollbar { width: 6px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+
+/* 좁은 창(일간)에서는 머리줄을 간단히: 📌는 설정·트레이에서 */
+@media (max-width: 330px) {
+  #btnPin { display: none; }
+  .head { padding-left: 10px; }
+  .seg button { padding: 2px 5px; }
+}
+/* 고른 날짜는 은은하게 */
+.cell.selected { background: rgba(255, 255, 255, 0.04); }
+.txt.multi { background: color-mix(in srgb, var(--c) 16%, transparent); border-radius: 4px; margin: 0 2px; }

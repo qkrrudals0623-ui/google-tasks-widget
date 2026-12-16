@@ -28,7 +28,8 @@ const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 const short = (s) => { const d = parse(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
 const longDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
 const isWeekend = (d) => d.getDay() === 0 || d.getDay() === 6;
-const weekStart = (d) => addDays(d, -d.getDay());
+const weekStart = (d) => addDays(d, -((d.getDay() + 6) % 7)); // 주는 월요일부터
+const WD_FULL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -126,173 +127,167 @@ function isHolidayNeis(ds) {
 }
 
 // ---------- 그리기 ----------
+// 일간(작은 정사각형) · 주간(넓고 낮은 줄) · 월간(큰 달력: 날짜 밑 색 줄, 고른 주만 글자)
 function renderSchoolName() {
   const s = state.settings.school;
-  $('schoolName').textContent = s ? `🗓 ${s.name}` : '🗓 캘린더';
   $('menuSchool').textContent = s ? `학교 변경 (${s.name})` : '학교 선택';
 }
 
 function renderNav() {
   const v = state.settings.view;
   const c = state.cursor;
-  if (v === 'month') $('navLabel').textContent = `${c.getFullYear()}년 ${c.getMonth() + 1}월`;
-  else if (v === 'week') {
-    const a = weekStart(c), b = addDays(a, 6);
-    $('navLabel').textContent = `${a.getMonth() + 1}/${a.getDate()} ~ ${b.getMonth() + 1}/${b.getDate()}`;
-  } else $('navLabel').textContent = `${c.getMonth() + 1}월 ${c.getDate()}일 (${WD[c.getDay()]})`;
+  const sameYear = c.getFullYear() === today0().getFullYear();
+  $('navLabel').textContent = (sameYear ? '' : `${c.getFullYear()}년 `) + `${c.getMonth() + 1}월`;
   for (const b of $('viewSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === v);
   $('monthView').classList.toggle('hidden', v !== 'month');
   $('weekView').classList.toggle('hidden', v !== 'week');
-  $('dayPanel').classList.toggle('hidden', v === 'week');
-  $('dayPanel').classList.toggle('full', v === 'day');
+  $('dayView').classList.toggle('hidden', v !== 'day');
+  $('btnPrev').title = v === 'month' ? '이전 달' : v === 'week' ? '이전 주' : '전날';
+  $('btnNext').title = v === 'month' ? '다음 달' : v === 'week' ? '다음 주' : '다음 날';
 }
 
 function dayClasses(cell, d) {
   const ds = ymd(d);
-  if (isWeekend(d) || isHolidayNeis(ds)) cell.classList.add('red');
+  if (d.getDay() === 0 || isHolidayNeis(ds)) cell.classList.add('red');
+  else if (d.getDay() === 6) cell.classList.add('sat');
   if (ds === ymd(today0())) cell.classList.add('today');
   if (ds === ymd(state.cursor)) cell.classList.add('selected');
 }
 
-function barEl(it, cls = 'bar') {
-  const b = el('div', `${cls} c-${it.color}`, it.title);
-  b.title = it.title + (it.start !== it.end ? `\n${short(it.start)} ~ ${short(it.end)}` : '') + (it.memo ? `\n${it.memo}` : '');
-  b.onclick = (e) => {
-    e.stopPropagation();
-    if (it.mine) openEditor(it.ev);
-    else select(parse(e.currentTarget.dataset.day || it.start));
-  };
-  b.ondblclick = (e) => e.stopPropagation();
-  return b;
+function itemTip(it) {
+  return it.title + (it.start !== it.end ? `\n${short(it.start)} ~ ${short(it.end)}` : '') +
+    (it.memo && it.memo !== it.title ? `\n${it.memo}` : '') + (it.mine ? '' : '\n(나이스 학사일정)');
 }
 
-// 월간: 주마다 한 줄, 일정은 날짜를 가로지르는 막대
+function onItemClick(it, day) {
+  return (e) => {
+    e.stopPropagation();
+    if (it.mine) openEditor(it.ev);
+    else select(day);
+  };
+}
+
+// 한 주(월~일) 줄. mode = 'text'(일정 글자) | 'line'(색 줄)
+function weekRow(ws, mode, lanes, curMonth) {
+  const wsS = ymd(ws), weS = ymd(addDays(ws, 6));
+  const row = el('div', 'week mode-' + mode);
+  const laneH = mode === 'text' ? 15 : 5;
+  row.style.gridTemplateRows = `24px repeat(${Math.max(lanes, 1)}, ${laneH}px) 1fr`;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(ws, i);
+    const cell = el('div', 'cell');
+    cell.style.gridColumn = String(i + 1);
+    cell.style.gridRow = '1 / -1';
+    if (curMonth != null && d.getMonth() !== curMonth) cell.classList.add('other');
+    dayClasses(cell, d);
+    cell.append(el('span', 'num', String(d.getDate())));
+    cell.onclick = () => select(d);
+    cell.ondblclick = () => openEditor(null, d);
+    row.append(cell);
+  }
+  const segs = itemsIn(wsS, weS).map((it) => {
+    const s = it.start < wsS ? wsS : it.start;
+    const e = it.end > weS ? weS : it.end;
+    return { it, col: daysBetween(wsS, s), span: daysBetween(s, e) + 1, contL: it.start < wsS, contR: it.end > weS };
+  });
+  const laneEnd = [];
+  for (const sg of segs) {
+    let l = laneEnd.findIndex((end) => end < sg.col);
+    if (l < 0) l = laneEnd.length;
+    laneEnd[l] = sg.col + sg.span - 1;
+    sg.lane = l;
+  }
+  const shown = laneEnd.length <= lanes ? lanes : Math.max(lanes - 1, 0);
+  const hidden = Array(7).fill(0);
+  for (const sg of segs) {
+    if (sg.lane >= shown) {
+      for (let k = sg.col; k < sg.col + sg.span; k++) hidden[k]++;
+      continue;
+    }
+    const day = addDays(ws, sg.col);
+    const b = el('div', `${mode === 'text' ? 'txt' : 'line'} c-${sg.it.color}`, mode === 'text' ? sg.it.title : null);
+    if (sg.contL) b.classList.add('cont-l');
+    if (sg.contR) b.classList.add('cont-r');
+    if (!sg.it.mine) b.classList.add('neis');
+    if (mode === 'text' && sg.span > 1) b.classList.add('multi');
+    b.title = itemTip(sg.it);
+    b.style.gridColumn = `${sg.col + 1} / span ${sg.span}`;
+    b.style.gridRow = String(sg.lane + 2);
+    b.onclick = onItemClick(sg.it, day);
+    b.ondblclick = (e) => e.stopPropagation();
+    row.append(b);
+  }
+  hidden.forEach((n, k) => {
+    if (!n) return;
+    const m = el('div', 'more', `+${n}`);
+    m.style.gridColumn = String(k + 1);
+    m.style.gridRow = String(shown + 2);
+    m.onclick = (e) => {
+      e.stopPropagation();
+      select(addDays(ws, k));
+    };
+    row.append(m);
+  });
+  return row;
+}
+
+// 월간: 고른 주는 크게(일정 글자), 나머지 주는 날짜 밑 색 줄
 function renderMonth() {
   const c = state.cursor;
   const first = new Date(c.getFullYear(), c.getMonth(), 1);
-  const lastDay = new Date(c.getFullYear(), c.getMonth() + 1, 0).getDate();
-  const weeks = Math.ceil((first.getDay() + lastDay) / 7);
+  const last = new Date(c.getFullYear(), c.getMonth() + 1, 0);
   const start = weekStart(first);
-  const grid = $('grid');
-  const weekH = (grid.clientHeight || 300) / weeks;
-  const lanes = Math.max(1, Math.floor((weekH - 21) / 18)); // 한 주에 보일 막대 줄 수
-  const items = itemsIn(ymd(start), ymd(addDays(start, weeks * 7 - 1)));
-
+  const weeks = Math.round((weekStart(last) - start) / (7 * 86400000)) + 1;
+  const selW = Math.floor(daysBetween(ymd(start), ymd(c)) / 7);
+  const H = $('grid').clientHeight || 360;
+  const unit = H / (weeks - 1 + 2.2);
+  const lineLanes = Math.max(1, Math.min(4, Math.floor((unit - 26) / 5)));
+  const textLanes = Math.max(1, Math.floor((unit * 2.2 - 26) / 15));
   const rows = [];
   for (let w = 0; w < weeks; w++) {
-    const ws = addDays(start, w * 7);
-    const wsS = ymd(ws), weS = ymd(addDays(ws, 6));
-    const row = el('div', 'week');
-    row.style.gridTemplateRows = `20px repeat(${lanes}, 16px) 1fr`;
-    for (let i = 0; i < 7; i++) {
-      const d = addDays(ws, i);
-      const cell = el('div', 'cell');
-      cell.style.gridColumn = String(i + 1);
-      cell.style.gridRow = '1 / -1';
-      if (d.getMonth() !== c.getMonth()) cell.classList.add('other');
-      dayClasses(cell, d);
-      cell.append(el('span', 'num', String(d.getDate())));
-      cell.onclick = () => select(d);
-      cell.ondblclick = () => openEditor(null, d);
-      row.append(cell);
-    }
-    // 줄 배정 (빈 줄 중 가장 위)
-    const segs = items
-      .filter((it) => it.start <= weS && it.end >= wsS)
-      .map((it) => {
-        const s = it.start < wsS ? wsS : it.start;
-        const e = it.end > weS ? weS : it.end;
-        return { it, col: daysBetween(wsS, s), span: daysBetween(s, e) + 1, contL: it.start < wsS, contR: it.end > weS };
-      });
-    const laneEnd = [];
-    for (const sg of segs) {
-      let l = laneEnd.findIndex((end) => end < sg.col);
-      if (l < 0) l = laneEnd.length;
-      laneEnd[l] = sg.col + sg.span - 1;
-      sg.lane = l;
-    }
-    const fits = laneEnd.length <= lanes;
-    const shownLanes = fits ? lanes : lanes - 1;
-    const hidden = Array(7).fill(0);
-    for (const sg of segs) {
-      if (sg.lane >= shownLanes) {
-        for (let k = sg.col; k < sg.col + sg.span; k++) hidden[k]++;
-        continue;
-      }
-      const b = barEl(sg.it);
-      if (sg.contL) b.classList.add('cont-l');
-      if (sg.contR) b.classList.add('cont-r');
-      b.dataset.day = ymd(addDays(ws, sg.col));
-      b.style.gridColumn = `${sg.col + 1} / span ${sg.span}`;
-      b.style.gridRow = String(sg.lane + 2);
-      row.append(b);
-    }
-    hidden.forEach((n, k) => {
-      if (!n) return;
-      const m = el('div', 'more', `+${n}`);
-      m.style.gridColumn = String(k + 1);
-      m.style.gridRow = String(shownLanes + 2);
-      m.onclick = (e) => {
-        e.stopPropagation();
-        select(addDays(ws, k));
-      };
-      row.append(m);
-    });
+    const isSel = w === selW;
+    const row = weekRow(addDays(start, w * 7), isSel ? 'text' : 'line', isSel ? textLanes : lineLanes, c.getMonth());
+    row.style.flex = isSel ? '2.2' : '1';
     rows.push(row);
   }
-  grid.replaceChildren(...rows);
+  $('grid').replaceChildren(...rows);
 }
 
-// 주간: 하루 한 줄, 그날 일정 칩
+// 주간: 넓은 한 줄, 날짜 밑에 일정 글자
 function renderWeek() {
-  const ws = weekStart(state.cursor);
-  const rows = [];
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i);
-    const ds = ymd(d);
-    const row = el('div', 'wrow');
-    dayClasses(row, d);
-    const lab = el('div', 'wlabel');
-    lab.append(el('span', 'wd', WD[d.getDay()]), el('span', 'num', String(d.getDate())));
-    const chips = el('div', 'wchips');
-    const its = itemsIn(ds, ds);
-    for (const it of its) {
-      const b = barEl(it, 'chip');
-      if (it.start !== it.end) b.textContent = `${it.title} (${daysBetween(it.start, ds) + 1}/${daysBetween(it.start, it.end) + 1}일)`;
-      chips.append(b);
-    }
-    if (!its.length) chips.append(el('span', 'muted empty', ''));
-    row.append(lab, chips);
-    row.onclick = () => select(d);
-    row.ondblclick = () => openEditor(null, d);
-    rows.push(row);
-  }
-  $('weekView').replaceChildren(...rows);
+  const H = $('weekGrid').clientHeight || 160;
+  const lanes = Math.max(1, Math.floor((H - 26) / 15));
+  const row = weekRow(weekStart(state.cursor), 'text', lanes, null);
+  row.style.flex = '1';
+  $('weekGrid').replaceChildren(row);
 }
 
-// 선택한 날짜의 일정 목록 (월간 아래, 일간 전체)
+// 일간: 요일 + 큰 날짜 + 그날 일정
 function renderDay() {
   const d = state.cursor;
   const ds = ymd(d);
-  $('dayTitle').textContent = (ds === ymd(today0()) ? '오늘 · ' : '') + longDate(d);
+  const isToday = ds === ymd(today0());
+  $('dayWd').textContent = WD_FULL[d.getDay()] + (isToday ? ' · 오늘' : '');
+  $('dayNum').textContent = String(d.getDate());
+  const red = d.getDay() === 0 || isHolidayNeis(ds);
+  $('dayNum').className = 'day-num' + (red ? ' red' : d.getDay() === 6 ? ' sat' : '');
   const its = itemsIn(ds, ds);
   const list = $('dayList');
   if (!its.length) {
-    list.replaceChildren(el('li', 'muted center', '일정이 없어요 · 날짜를 두 번 누르거나 ＋로 추가'));
+    list.replaceChildren(el('li', 'muted empty', '일정 없음 · ＋로 추가'));
     return;
   }
   list.replaceChildren(...its.map((it) => {
     const li = el('li', `event c-${it.color}` + (it.mine ? ' mine' : ''));
     const what = el('div', 'what', it.title);
-    if (!it.mine) what.append(el('span', 'tag', '나이스'));
     if (it.grades?.length) what.append(el('span', 'tag', it.grades.join('·') + '학년'));
-    if (it.kind && it.kind !== '해당없음') what.append(el('span', 'tag', it.kind));
     li.append(what);
     const sub = [];
-    if (it.start !== it.end) sub.push(`${short(it.start)} ~ ${short(it.end)}`);
-    if (it.memo && it.memo !== it.title) sub.push(it.memo);
-    if (sub.length) li.append(el('div', 'sub', sub.join('\n')));
-    li.title = it.mine ? '눌러서 고치기' : '나이스 학사일정 (읽기 전용)';
+    sub.push(it.start !== it.end ? `${short(it.start)} ~ ${short(it.end)}` : '하루 종일');
+    if (!it.mine) sub.push('나이스 학사일정');
+    else if (it.memo) sub.push(it.memo);
+    li.append(el('div', 'sub', sub.join(' · ')));
+    li.title = itemTip(it);
     if (it.mine) li.onclick = () => openEditor(it.ev);
     return li;
   }));
@@ -303,7 +298,7 @@ function render() {
   const v = state.settings.view;
   if (v === 'month') renderMonth();
   if (v === 'week') renderWeek();
-  if (v !== 'week') renderDay();
+  if (v === 'day') renderDay();
 }
 
 function renderStatus() {
@@ -505,7 +500,6 @@ $('btnCancelSchool').onclick = () => {
   showView('viewCal');
   render();
 };
-$('schoolName').onclick = openSchoolPicker;
 $('btnSchool').onclick = openSchoolPicker;
 
 // 급식 창에서 학교를 바꾸면 따라 바꾼다
@@ -565,7 +559,7 @@ document.addEventListener('keydown', (e) => {
 let resizeRaf = 0;
 window.addEventListener('resize', () => {
   cancelAnimationFrame(resizeRaf);
-  resizeRaf = requestAnimationFrame(() => calVisible() && state.settings.view === 'month' && renderMonth());
+  resizeRaf = requestAnimationFrame(() => calVisible() && !editorOpen() && render());
 });
 
 // ---------- 시작 ----------

@@ -167,3 +167,23 @@ html[data-theme="light"] .edit-row .del { color: #80868b; }
 html[data-theme="light"] .student { border-bottom-color: rgba(0, 0, 0, 0.08); }
 html[data-theme="light"] .student .no,
 html[data-theme="light"] .field-label { color: #5f6368; }
+
+/* 캘린더 (일간·주간·월간 새 배치) */
+html[data-theme="light"] body.cal .title,
+html[data-theme="light"] body.cal button.icon.add { color: #202124; }
+html[data-theme="light"] body.cal .week { border-top-color: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] body.cal .weekdays span { color: #5f6368; }
+html[data-theme="light"] body.cal .weekdays .sun,
+html[data-theme="light"] body.cal .red > .num,
+html[data-theme="light"] body.cal .day-num.red { color: #d93025; }
+html[data-theme="light"] body.cal .weekdays .sat,
+html[data-theme="light"] body.cal .sat > .num,
+html[data-theme="light"] body.cal .day-num.sat { color: #1a73e8; }
+html[data-theme="light"] body.cal .cell.today > .num { background: #202124; color: #fff; }
+html[data-theme="light"] body.cal .cell.selected > .num { box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.45); }
+html[data-theme="light"] body.cal .cell.today.selected > .num { box-shadow: none; }
+html[data-theme="light"] body.cal .day-wd { color: #3c4043; }
+html[data-theme="light"] body.cal .more { color: #5f6368; }
+html[data-theme="light"] body.cal .event .sub { color: #5f6368; }
+html[data-theme="light"] body.cal .tag { border-color: rgba(0, 0, 0, 0.18); color: #5f6368; }
+html[data-theme="light"] body.cal .cell.selected { background: rgba(0, 0, 0, 0.04); }

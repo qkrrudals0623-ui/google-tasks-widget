@@ -509,9 +509,30 @@ async function calMonth(ym, force) {
   }
 }
 
+// 보기별 기본 창 크기 (사용자가 늘리거나 줄이면 그 보기 크기로 기억)
+const CAL_SIZES = { day: { width: 250, height: 260 }, week: { width: 520, height: 250 }, month: { width: 520, height: 540 } };
+const calSize = (view) => ({ ...CAL_SIZES[view], ...(settings.calendar.sizes?.[view] || {}) });
+
 function calDefaultBounds() {
   const wa = screen.getPrimaryDisplay().workArea;
-  return { width: 320, height: 500, x: wa.x + wa.width - 1020, y: wa.y + 20 };
+  const s = calSize(settings.calendar.view || 'month');
+  return { ...s, x: wa.x + wa.width - 1020, y: wa.y + 20 };
+}
+
+let calResizing = false; // 보기 전환으로 크기를 바꾸는 중에는 그 크기를 "사용자 크기"로 저장하지 않음
+function resizeCalForView() {
+  if (!calAlive()) return;
+  const b = calWin.getBounds();
+  const s = calSize(settings.calendar.view);
+  // 화면 밖으로 나가지 않게 (오른쪽·아래 끝 기준으로 당김)
+  const wa = screen.getDisplayMatching(b).workArea;
+  const x = Math.min(b.x, wa.x + wa.width - s.width);
+  const y = Math.min(b.y, wa.y + wa.height - s.height);
+  calResizing = true;
+  calWin.setBounds({ x: Math.max(wa.x, x), y: Math.max(wa.y, y), ...s });
+  setTimeout(() => (calResizing = false), 400);
+  settings.calendar.bounds = calWin.getBounds();
+  saveSettings();
 }
 
 function createCalWindow() {
@@ -519,8 +540,8 @@ function createCalWindow() {
   if (!b || !boundsVisible(b)) b = calDefaultBounds();
   calWin = new BrowserWindow({
     ...b,
-    minWidth: 240,
-    minHeight: 260,
+    minWidth: 200,
+    minHeight: 180,
     frame: false,
     transparent: true,
     resizable: true,
@@ -542,7 +563,15 @@ function createCalWindow() {
     }
   };
   calWin.on('moved', remember);
-  calWin.on('resized', remember);
+  calWin.on('resized', () => {
+    remember();
+    // 사용자가 직접 크기를 바꾸면 지금 보기의 크기로 기억
+    if (!calResizing && calAlive()) {
+      const { width, height } = calWin.getBounds();
+      settings.calendar.sizes = { ...settings.calendar.sizes, [settings.calendar.view]: { width, height } };
+      saveSettings();
+    }
+  });
   calWin.on('close', (e) => {
     if (!app.isQuitting) {
       e.preventDefault();
@@ -961,8 +990,10 @@ function registerIpc() {
   ipcMain.handle('cal-settings', wrap(async () => calSettingsView()));
   ipcMain.handle('cal-month', wrap((ym, force) => calMonth(String(ym), !!force)));
   ipcMain.handle('cal-set-setting', wrap(async (key, value) => {
-    if (key === 'view' && ['month', 'week', 'day'].includes(value)) settings.calendar.view = value;
-    else if (key === 'showNeis') settings.calendar.showNeis = !!value;
+    if (key === 'view' && ['month', 'week', 'day'].includes(value)) {
+      settings.calendar.view = value;
+      resizeCalForView(); // 보기마다 창 크기 바꾸기 (일간 작게, 주간 넓고 낮게, 월간 크게)
+    } else if (key === 'showNeis') settings.calendar.showNeis = !!value;
     else return;
     saveSettings();
   }));
