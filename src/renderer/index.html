@@ -46,6 +46,7 @@
       <form id="addForm" class="add">
         <input id="addTitle" type="text" placeholder="+ 할 일 추가" autocomplete="off" />
         <input id="addDue" type="date" title="마감일 (선택)" />
+        <button id="btnSort" class="icon sort" type="button">⇅</button>
       </form>
       <ul id="taskList" class="tasks"></ul>
       <div id="emptyMsg" class="muted center hidden">할 일이 없습니다 🎉</div>
@@ -136,7 +137,7 @@
           </div>
           <div class="muted msg-help">
             위젯이 AI를 창 없이 실행해 쪽지를 분류하고, 결과를 Google Tasks의
-            「메신저 쪽지·들어야 할 연수·연수 안내·공문」 목록에 자동으로 넣어요.
+            할 일이 있는 쪽지는 「내가 할 일」에, 단순 안내는 「담임·학급」「수업·교과」「출결」「연수」「공문」「기타」 목록에 자동으로 넣어요.
             AI는 쪽지 폴더 안의 파일만 읽고 써요. 쪽지 내용은 이 PC, 내 Google Tasks, 내가 고른 AI에만 전달돼요.
           </div>
         </div>

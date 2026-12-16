@@ -21,6 +21,7 @@ const defaults = {
   bounds: null,
   listId: null,
   showCompleted: false,
+  taskSort: 'due', // 할 일 정렬: 'due'(기한순) | 'manual'(Google Tasks 순서)
   alwaysOnTop: false,
   opacity: 0.92,
   clearedAt: {}, // listId -> ISO time of last "모두 숨기기"

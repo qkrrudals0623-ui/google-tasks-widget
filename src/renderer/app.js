@@ -6,6 +6,7 @@ const state = {
   listId: null,
   tasks: [],
   showCompleted: false,
+  sort: 'due', // 'due'(기한순) | 'manual'(Google Tasks 순서)
   clearedAt: {},
   busy: false,
 };
@@ -55,12 +56,14 @@ function dueInfo(due) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diff = Math.round((dueDate - today) / 86400000);
+  const date = `${m}/${d}` + (y !== today.getFullYear() ? ` (${y})` : '');
+  // 오늘 → "오늘", 3일 이내 → "D-n · 날짜", 지난 기한 → "D+n · 날짜"(빨강)
   let label;
   if (diff === 0) label = '오늘';
-  else if (diff === 1) label = '내일';
-  else if (diff === -1) label = '어제';
-  else label = `${m}/${d}` + (y !== today.getFullYear() ? ` (${y})` : '');
-  return { label, cls: diff < 0 ? 'overdue' : diff === 0 ? 'today' : '' };
+  else if (diff >= 1 && diff <= 3) label = `D-${diff} · ${date}`;
+  else if (diff < 0) label = `D+${-diff} · ${date}`;
+  else label = date;
+  return { label, diff, cls: diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff <= 3 ? 'soon' : '' };
 }
 
 function fullDate(s, withTime = false) {
@@ -80,8 +83,16 @@ const expanded = new Set();
 let clickTimer;
 function orderTasks(tasks) {
   const byPos = (a, b) => (a.position || '').localeCompare(b.position || '');
+  // 기한순: 지난 기한(오래된 것 먼저) → 오늘 → 이후 날짜 → 기한 없음(Google 순서 유지)
+  const byDue = (a, b) => {
+    const da = a.due ? a.due.slice(0, 10) : '9999';
+    const db = b.due ? b.due.slice(0, 10) : '9999';
+    return da.localeCompare(db) || byPos(a, b);
+  };
   const ids = new Set(tasks.map((t) => t.id));
-  const top = tasks.filter((t) => !t.parent || !ids.has(t.parent)).sort(byPos);
+  const top = tasks
+    .filter((t) => !t.parent || !ids.has(t.parent))
+    .sort(state.sort === 'manual' ? byPos : byDue);
   const out = [];
   for (const t of top) {
     out.push(t);
@@ -338,6 +349,21 @@ $('btnCompleted').onclick = async () => {
   await loadTasks().catch(() => {});
 };
 
+function renderSort() {
+  const due = state.sort !== 'manual';
+  $('btnSort').classList.toggle('on', due);
+  $('btnSort').title = due
+    ? '정렬: 기한순 (급한 할 일이 위로) — 클릭하면 Google Tasks 순서로'
+    : '정렬: Google Tasks 순서 — 클릭하면 기한순으로';
+}
+$('btnSort').onclick = () => {
+  state.sort = state.sort === 'manual' ? 'due' : 'manual';
+  window.gt.setSetting('taskSort', state.sort);
+  renderSort();
+  render();
+  setStatus(state.sort === 'manual' ? 'Google Tasks 순서로 보기' : '기한순으로 보기');
+};
+
 $('btnClearCompleted').onclick = async () => {
   // Google 쪽에도 숨김 처리 (Google Tasks 앱과 일치시키기)
   try {
@@ -590,6 +616,8 @@ async function init() {
   state.listId = s.settings.listId;
   state.showCompleted = s.settings.showCompleted;
   state.clearedAt = s.settings.clearedAt || {};
+  state.sort = s.settings.taskSort === 'manual' ? 'manual' : 'due';
+  renderSort();
   renderPin(s.settings.alwaysOnTop);
 
   if (!s.hasCredentials) {

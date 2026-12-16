@@ -1,6 +1,6 @@
 // 📨 메신저 쪽지 → Google Tasks
 //   1) 수집: collect.ps1 (아이좋아 메신저에서 열어 본 쪽지 → messages_YYYYMM.txt)  — 원하는 사람만 켬
-//   2) 분류: 사용자가 Claude 또는 Codex에 붙여넣는 프롬프트를 위젯이 만들어 줌 → summary\YYYY-Www.json
+//   2) 분류: PC의 Claude Code / Codex가 프롬프트대로 summary\YYYY-Www.json 작성 (area·action_required)
 //   3) 전송: 위젯이 summary JSON을 읽어 Google Tasks에 반영 (synced.json으로 중복 방지)
 // 쪽지 내용은 이 PC 폴더와 사용자의 Google Tasks 외에는 보내지 않는다. (AI 도구는 사용자가 직접 선택·실행)
 const { spawn } = require('child_process');
@@ -8,8 +8,25 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const LISTS = ['메신저 쪽지', '들어야 할 연수', '연수 안내', '공문'];
-const DEFAULT_LIST = '메신저 쪽지';
+// 할 일이 있는 쪽지(action_required)는 영역과 상관없이 '내가 할 일'로, 단순 안내는 영역별 목록으로
+const TODO_LIST = '내가 할 일';
+const AREA_LIST = {
+  '담임': '담임·학급',
+  '수업': '수업·교과',
+  '출결': '출결',
+  '연수·필수': '연수',
+  '연수·신청': '연수',
+  '공문': '공문',
+  '기타': '기타',
+};
+const LISTS = [TODO_LIST, '담임·학급', '수업·교과', '출결', '연수', '공문', '기타'];
+const DEFAULT_LIST = '기타';
+// 예전 규칙의 목록 → 영역 (예전 형식 summary JSON 호환). 예전 목록에 이미 들어간 할 일은 옮기지 않는다.
+const OLD_LIST_AREA = { '메신저 쪽지': '기타', '들어야 할 연수': '연수·필수', '연수 안내': '연수·신청', '공문': '공문' };
+
+const areaOf = (it) => (AREA_LIST[it.area] ? it.area : OLD_LIST_AREA[it.list] || '기타');
+const isTodo = (it) => it.action_required !== false;
+const listOf = (it) => (isTodo(it) ? TODO_LIST : AREA_LIST[areaOf(it)]);
 
 // ---------- 1) 수집기 ----------
 let collector = null;
@@ -168,12 +185,16 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - \`not_me\`: 본문만 봐도 **확실히** 내가 대상이 아닌 것만. (예: 다른 학년 담임만 대상, 다른 교과 교사만 대상, 내가 수업하지 않는 반·교시의 시간표 변경, 감독·당번 명단에 내 이름이 없음)
   \`not_me\`이면 \`exclude_reason\`에 근거 한 줄.
 
-## 목록 (list) — 넷 중 하나
-- \`들어야 할 연수\`: 필수·의무 연수, 나를 대상으로 지정한 연수, 이미 신청해 확정된 연수. notes에 일시·장소·이수 방법·기한, due는 이수(또는 시작) 기한.
-- \`연수 안내\`: 희망자 모집·신청 안내 등 선택 연수. due는 신청 기한.
+## 영역 (area) — 일곱 중 하나
+- \`담임\`: 담임 업무 (진학·원서·생활기록부·학급 운영·학부모 안내 등)
+- \`수업\`: 교과·수업·평가, 시간표 변경·보강·수업 교체
+- \`출결\`: 출결 관련
+- \`연수·필수\`: 필수·의무 연수, 나를 대상으로 지정한 연수, 이미 신청해 확정된 연수. notes에 일시·장소·이수 방법, due는 이수(또는 시작) 기한.
+- \`연수·신청\`: 희망자 모집·신청 안내 등 선택 연수. due는 신청 기한.
 - \`공문\`: 공문 공람·접수·배부 안내, 회신·보고·제출 요청, 문서번호가 적힌 쪽지. notes에 공문 제목, 보낸 부서, 할 일, 회신 기한.
-- \`메신저 쪽지\`: 그 밖의 모든 쪽지.
-- 연수 내용이면 공문으로 왔어도 연수 목록. 애매하면 \`메신저 쪽지\`.
+- \`기타\`: 그 밖의 모든 쪽지.
+- 여러 영역에 걸치면 우선순위: 연수 → 출결 → 담임 → 수업 → 공문 → 기타. (연수 내용이면 공문으로 왔어도 연수) 애매하면 \`기타\`.
+- 어느 목록에 넣을지와 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 정해 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
 
 ## JSON 형식
 \`\`\`json
@@ -183,10 +204,10 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
   "items": [
     {
       "id": "24a9900592cc",
-      "list": "연수 안내",
+      "area": "연수·신청",
       "relevance": "mine",
       "exclude_reason": null,
-      "title": "[연수] 학생평가 전문가 기본과정 신청서 제출",
+      "title": "학생평가 전문가 기본과정 신청서 제출",
       "notes": "보낸이: 교육연구부 홍길동\\n연수 1.25~29 ...\\n희망 시 서식 작성해 제출",
       "due": "2026-12-18",
       "action_required": true,
@@ -198,15 +219,18 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - \`id\`: 머리줄의 id 그대로 (중복 방지 키). 쪽지 하나에 항목 하나.
 - \`title\`: 40자 이내, 할 일 중심. 나머지는 \`notes\`.
 - \`due\`: 본문에서 확인되는 기한(YYYY-MM-DD), 없으면 null.
-- \`action_required\`: 내가 할 일이 있으면 true, 단순 공지면 false.
+- \`action_required\`: 내가 처리할 일(제출·회신·신청·이수·참석 등)이 있으면 true, 단순 안내·공지면 false.
 
 ${repeat}
 `;
 }
 
 // ---------- 3) Google Tasks 반영 ----------
+// area가 없는 예전 항목은 예전과 같은 해시가 나오게 한다 (불필요한 수정 방지)
 const hashOf = (it) =>
-  crypto.createHash('sha1').update(JSON.stringify([it.title, it.notes, it.due, it.action_required])).digest('hex').slice(0, 12);
+  crypto.createHash('sha1')
+    .update(JSON.stringify([it.title, it.notes, it.due, it.action_required, ...(it.area ? [it.area] : [])]))
+    .digest('hex').slice(0, 12);
 
 function readJson(f, fallback) {
   try {
@@ -235,12 +259,24 @@ function summaryFiles(dir) {
   }
 }
 
+// AI가 실수로 붙인 표시는 떼고, 위젯이 정한 표시만 붙인다
+const TAG_RE = /^\s*\[(공지|담임|수업|출결|연수|연수·필수|연수·신청|필수|신청|공문|기타)\]\s*/;
+function prefixOf(it) {
+  const area = areaOf(it);
+  if (isTodo(it)) return `[${area}] `;
+  return '[공지] ' + (area === '연수·필수' ? '[필수] ' : area === '연수·신청' ? '[신청] ' : '');
+}
+
 function toTask(it) {
-  const title = (it.action_required === false ? '[공지] ' : '') + String(it.title || '(제목 없음)').slice(0, 200);
+  let base = String(it.title || '').trim();
+  while (TAG_RE.test(base)) base = base.replace(TAG_RE, '');
+  const title = prefixOf(it) + (base || '(제목 없음)').slice(0, 200);
   const t = { title, notes: String(it.notes || '').slice(0, 8000) };
   if (/^\d{4}-\d{2}-\d{2}$/.test(it.due || '')) t.due = `${it.due}T00:00:00.000Z`;
   return t;
 }
+
+const shouldMove = (prev) => prev.rule === 2 && LISTS.includes(prev.list);
 
 let syncing = false;
 async function sync(dir, api) {
@@ -269,7 +305,7 @@ async function sync(dir, api) {
 
     let added = 0, updated = 0, moved = 0, excluded = 0;
     for (const it of items) {
-      const list = LISTS.includes(it.list) ? it.list : DEFAULT_LIST;
+      const list = listOf(it);
       const prev = synced[it.id];
       const h = hashOf(it);
 
@@ -277,7 +313,7 @@ async function sync(dir, api) {
         if (it.relevance === 'not_me') { excluded++; continue; }
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
-        synced[it.id] = { list, task: t.id, hash: h };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
         added++;
         continue;
       }
@@ -288,11 +324,12 @@ async function sync(dir, api) {
       if (!cur) continue; // 사용자가 지웠으면 다시 만들지 않음
       if (cur.status === 'completed') continue; // 완료한 작업은 건드리지 않음
 
-      if (prev.list !== list) {
+      // 새 규칙(7개 목록)으로 넣은 할 일끼리만 옮긴다. 예전 규칙으로 들어간 할 일은 그 자리에 둔다.
+      if (prev.list !== list && shouldMove(prev)) {
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
         await api.deleteTask(oldLid, prev.task).catch(() => {});
-        synced[it.id] = { list, task: t.id, hash: h };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
         moved++;
       } else if (prev.hash && prev.hash !== h) {
         const t = toTask(it);
@@ -313,4 +350,5 @@ async function sync(dir, api) {
 module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS,
   findCli, runAI, stopAI, aiRunning, messagesSignature,
+  _test: { listOf, toTask, shouldMove, hashOf },
 };

@@ -76,6 +76,7 @@ button.link {
 .add input:focus { border-color: #8ab4f8; }
 #addTitle { flex: 1; min-width: 0; }
 #addDue { width: 118px; color-scheme: dark; font-size: 11px; }
+.add button.sort { flex: none; padding: 0 6px; font-size: 14px; }
 
 .tasks { list-style: none; margin: 0; padding: 0; }
 .task {
@@ -123,6 +124,7 @@ button.link {
 }
 .due.today { color: #8ab4f8; border-color: #8ab4f8; }
 .due.overdue { color: #f28b82; border-color: #f28b82; }
+.due.soon, .due.today, .due.overdue { font-weight: 600; }
 .del {
   visibility: hidden; flex: none;
   background: none; border: none; color: #9aa0a6; cursor: pointer; font-size: 14px;
