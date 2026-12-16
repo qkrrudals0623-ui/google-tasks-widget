@@ -168,7 +168,7 @@ function onItemClick(it, day) {
 }
 
 // 한 주(월~일) 줄. mode = 'text'(일정 글자) | 'line'(색 줄)
-function weekRow(ws, mode, lanes, curMonth) {
+function weekRow(ws, mode, lanes, curMonth, showAll = false) {
   const wsS = ymd(ws), weS = ymd(addDays(ws, 6));
   const row = el('div', 'week mode-' + mode);
   const laneH = mode === 'text' ? 15 : 5;
@@ -196,6 +196,12 @@ function weekRow(ws, mode, lanes, curMonth) {
     if (l < 0) l = laneEnd.length;
     laneEnd[l] = sg.col + sg.span - 1;
     sg.lane = l;
+  }
+  if (showAll && laneEnd.length > lanes) {
+    // 일정이 많은 주도 전부 보이게: 줄 수를 늘리고 그만큼 행 높이를 키움
+    lanes = laneEnd.length;
+    row.style.gridTemplateRows = `24px repeat(${lanes}, ${laneH}px) 1fr`;
+    row.style.minHeight = `${26 + lanes * (laneH + 2)}px`;
   }
   const shown = laneEnd.length <= lanes ? lanes : Math.max(lanes - 1, 0);
   const hidden = Array(7).fill(0);
@@ -231,23 +237,23 @@ function weekRow(ws, mode, lanes, curMonth) {
   return row;
 }
 
-// 월간: 고른 주는 크게(일정 글자), 나머지 주는 날짜 밑 색 줄
+// 월간: 모든 주를 같은 높이로, 설정에 따라 일정 제목(기본) 또는 색 줄로 표시. 클릭해도 배치는 그대로.
 function renderMonth() {
   const c = state.cursor;
   const first = new Date(c.getFullYear(), c.getMonth(), 1);
   const last = new Date(c.getFullYear(), c.getMonth() + 1, 0);
   const start = weekStart(first);
   const weeks = Math.round((weekStart(last) - start) / (7 * 86400000)) + 1;
-  const selW = Math.floor(daysBetween(ymd(start), ymd(c)) / 7);
   const H = $('grid').clientHeight || 360;
-  const unit = H / (weeks - 1 + 2.2);
-  const lineLanes = Math.max(1, Math.min(4, Math.floor((unit - 26) / 5)));
-  const textLanes = Math.max(1, Math.floor((unit * 2.2 - 26) / 15));
+  const unit = H / weeks;
+  const mode = state.settings.monthStyle === 'line' ? 'line' : 'text';
+  const lanes = mode === 'line'
+    ? Math.max(1, Math.min(4, Math.floor((unit - 26) / 5)))
+    : Math.max(1, Math.floor((unit - 26) / 15));
   const rows = [];
   for (let w = 0; w < weeks; w++) {
-    const isSel = w === selW;
-    const row = weekRow(addDays(start, w * 7), isSel ? 'text' : 'line', isSel ? textLanes : lineLanes, c.getMonth());
-    row.style.flex = isSel ? '2.2' : '1';
+    const row = weekRow(addDays(start, w * 7), mode, lanes, c.getMonth(), mode === 'text');
+    row.style.flex = '1';
     rows.push(row);
   }
   $('grid').replaceChildren(...rows);
@@ -257,7 +263,7 @@ function renderMonth() {
 function renderWeek() {
   const H = $('weekGrid').clientHeight || 160;
   const lanes = Math.max(1, Math.floor((H - 26) / 15));
-  const row = weekRow(weekStart(state.cursor), 'text', lanes, null);
+  const row = weekRow(weekStart(state.cursor), 'text', lanes, null, true);
   row.style.flex = '1';
   $('weekGrid').replaceChildren(row);
 }
@@ -520,6 +526,7 @@ $('btnAdd').onclick = () => openEditor(null, state.cursor);
 $('btnMenu').onclick = (e) => {
   e.stopPropagation();
   $('optNeis').checked = state.settings.showNeis;
+  $('optMonthText').checked = state.settings.monthStyle !== 'line';
   $('menu').classList.toggle('hidden');
 };
 $('menu').onclick = (e) => e.stopPropagation();
@@ -528,6 +535,11 @@ $('optNeis').onchange = (e) => {
   state.settings.showNeis = e.target.checked;
   window.cal.setSetting('showNeis', state.settings.showNeis);
   show();
+};
+$('optMonthText').onchange = (e) => {
+  state.settings.monthStyle = e.target.checked ? 'text' : 'line';
+  window.cal.setSetting('monthStyle', state.settings.monthStyle);
+  render();
 };
 $('btnRefresh').onclick = () => show(true);
 $('btnHide').onclick = () => window.cal.hide();

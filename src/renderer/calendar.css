@@ -218,3 +218,4 @@ footer .muted { font-size: 10.5px; }
 /* 고른 날짜는 은은하게 */
 .cell.selected { background: rgba(255, 255, 255, 0.04); }
 .txt.multi { background: color-mix(in srgb, var(--c) 16%, transparent); border-radius: 4px; margin: 0 2px; }
+#grid, #weekGrid { overflow-y: auto; }

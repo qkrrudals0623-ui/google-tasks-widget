@@ -82,7 +82,7 @@ function loadSettings() {
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
-  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, ...settings.calendar };
+  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', ...settings.calendar };
   // 📨 메신저 쪽지 수집 (원하는 사람만 켬) — enabled, dir, tool('claude'|'codex'), profile, last
   settings.messenger = {
     enabled: false, dir: null, tool: 'claude', profile: {}, last: null,
@@ -608,6 +608,7 @@ const calSettingsView = () => ({
   alwaysOnTop: settings.alwaysOnTop,
   view: settings.calendar.view,
   showNeis: settings.calendar.showNeis,
+  monthStyle: settings.calendar.monthStyle,
 });
 
 // ---------- 내 일정 (이 PC에만 저장: userData\calendar-events.json) ----------
@@ -994,6 +995,7 @@ function registerIpc() {
       settings.calendar.view = value;
       resizeCalForView(); // 보기마다 창 크기 바꾸기 (일간 작게, 주간 넓고 낮게, 월간 크게)
     } else if (key === 'showNeis') settings.calendar.showNeis = !!value;
+    else if (key === 'monthStyle' && ['text', 'line'].includes(value)) settings.calendar.monthStyle = value;
     else return;
     saveSettings();
   }));
