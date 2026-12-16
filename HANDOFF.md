@@ -1,0 +1,68 @@
+# HANDOFF — 학교 위젯 (2026-12-17, v1.11.0)
+
+다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
+
+## 사용자
+- 중학교 교사(개발자 아님). **한국어, 짧고 쉽게.** 결과는 표·목록으로 간단히.
+- **배포만 하고 사용자 PC는 업데이트하지 말 것.** 사용자가 위젯의 ⚙ 설정 → 업데이트 확인으로 직접 받는다.
+- 출결 스튜디오(`..\출결 프로그램`)와는 연동하지 않기로 결정.
+
+## 프로젝트
+- Windows용 Electron 앱 하나에 위젯 여러 개. 표시 이름 **"학교 위젯"**.
+- 저장소: https://github.com/qkrrudals0623-ui/google-tasks-widget (**공개** — 실제 학생 이름·쪽지 내용·인증 정보 금지)
+- 다운로드: https://github.com/qkrrudals0623-ui/google-tasks-widget/releases/latest
+- 폴더가 구글 드라이브(G:) 안 → **node_modules를 여기 설치하지 말 것**(동기화로 매우 느림). Electron은 전역 설치(`%APPDATA%\npm\node_modules\electron`).
+
+## 실행·검사·배포
+| 할 일 | 방법 |
+|---|---|
+| 문법·화면 ID 검사 | `node scripts/check.js` (배포 빌드 전에 GitHub Actions에서도 자동 실행, 실패하면 배포 중단) |
+| 개발 버전 실행 | `"%APPDATA%\npm\node_modules\electron\dist\electron.exe" "<이 폴더>"` — **설치 버전이 켜져 있으면 바로 꺼짐**(같은 단일 실행 잠금). 사용자 설치본은 끄지 말 것 |
+| 화면 미리보기(권장) | 임시 폴더에 `src/renderer`를 복사하고, 가짜 `window.cal` 등을 노출하는 preload로 창 하나만 띄워 `capturePage()` → PNG 확인. 한 프로세스에 창 여러 개를 연달아 띄우면 로드 실패하므로 **보기마다 프로세스 1개** |
+| 배포 | 커밋 → `npm version patch|minor -m "Release v%s"` → `git push origin main v<버전>` (**`--follow-tags` 금지**: 자동 정리로 지운 옛 태그가 되살아남). Actions가 설치 파일 빌드 → Releases 게시 → 최신 10개만 남기고 정리 |
+| 커밋 메시지 | PowerShell에서 큰따옴표 섞인 메시지는 깨짐 → 임시 파일에 써서 `git commit -F` |
+| 빌드 확인 | API는 학교망에서 호출 제한 걸림 → `https://github.com/<repo>/actions` 페이지의 `aria-label="... Run N of Release ..."`를 curl로 확인 |
+
+## 주요 파일
+| 파일 | 역할 |
+|---|---|
+| `src/main.js` | 창·트레이·설정 저장(`writeJsonSafe`/`readJsonSafe`, .bak 복구)·IPC·자동 업데이트·위젯별 창 |
+| `src/preload.js` | 위젯별 API(`window.gt`, `meal`, `cal`, `roster`) + 테마·글꼴·투명도 자동 적용 |
+| `src/auth.js`, `src/tasksApi.js` | Google OAuth(PKCE), Tasks API (net.fetch + 20초 제한) |
+| `src/renderer/index.html·app.js·style.css` | 할 일 메인 창 + ⚙ 설정 화면 |
+| `src/renderer/calendar.*`, `src/neisApi.js` | 캘린더(내 일정 + 나이스 학사일정), 일/주/월 보기 |
+| `src/renderer/timetable.*`, `src/comcigan.js` | 컴시간 알리미 PC 데이터(`dat\tmp\*.kim`) 읽어 시간표 |
+| `src/renderer/meal.*` | 나이스 급식 |
+| `src/renderer/roster.*`, `src/xlsx.js` | 명렬표(이 PC에만 저장), 엑셀 양식 작성 |
+| `src/messenger/collect.ps1`, `index.js` | 📨 아이좋아 메신저 쪽지 수집 → PC의 Claude Code/Codex가 분류 → Tasks 반영 |
+| `src/renderer/fonts.css`, `theme-light.css`, `theme-dark.css` | 글꼴 10종, 라이트/다크(다크는 무채색) |
+| `scripts/make-icon.js`, `scripts/check.js` | 아이콘 생성, 배포 전 점검 |
+| `.github/workflows/release.yml`, `prune-releases.yml` | 태그 → 빌드·게시, 최신 10개 유지 |
+
+## 완료된 기능 (요약)
+- 할 일: 기한순 정렬(⇅)·D-day, 캐시로 즉시 표시, 보이는 동안 20초마다 동기화, 실패 시 자동 재시도
+- 설정: 위젯 켜고 끄기, 테마(시스템/라이트/다크), 글꼴 10종(기본 SUITE), 투명도(배경만), 항상 위, 자동 실행, 업데이트 확인(45초 제한, 결과·시각 표시)
+- 캘린더: 일(작은 정사각형)/주(넓은 줄)/월(큰 달력) — **보기마다 창 크기 자동**, 사용자가 바꾼 크기 기억. 월간은 **모든 주에 일정 제목 표시**(⚙에서 "색 줄만"으로 전환 가능), 바쁜 주는 늘어나 전부 표시. 주는 월요일 시작
+- 명렬표: 보기 전용, ✎에서 추가·수정·삭제, 붙여넣기, 엑셀 양식
+- 📨 쪽지: 수집 → AI 자동 분류(평일 8~19시, 2시간, 새 쪽지 있을 때만) → Tasks. 목록: **`내가 할 일`(처리할 일, 제목 앞 `[영역]`) + 안내용 `연수`/`출결`/`담임·학급`/`수업·교과`/`공문`/`기타`(`[공지]`)**. Claude Code는 winget으로 바로 설치, Codex는 Store 페이지, 로그인 버튼, 컴시간 교사 선택 시 이번 주 시간표를 AI에 자동 반영
+- 이름 "학교 위젯"·새 아이콘. 내부 productName은 `Google Tasks Widget` 유지(설정 폴더·자동 실행 보존용 — **바꾸지 말 것**)
+
+## 사용자 PC의 별도 쪽지 정리 (위젯 밖)
+- `C:\Users\EDUCOM\Documents\MessengerLog` — collect.ps1 + Paseo 예약(Claude 요약, Codex 상주 에이전트 `95da728d` 동기화). 규칙은 그 폴더의 `HANDOFF.md`.
+- 2026-12-16 새 분류로 재분류 완료, 예전 목록(메신저 쪽지·들어야 할 연수·연수 안내·직접 입력) **삭제 완료**. `내가 할 일` 목록은 **유지**(사용자 결정).
+- Paseo 예약은 **일시 정지 상태**. 위젯 📨 기능과 동시에 켜면 할 일이 두 번 들어감 → 둘 중 하나만.
+
+## 남은 문제·미확인
+- v1.10.2 업데이트 확인 버튼 수정 — **사용자가 아직 눌러서 확인 안 함**
+- Claude Code winget 설치, Codex Store 링크(`ms-windows-store://pdp/?PFN=OpenAI.Codex_2p2nqsd0c76g0`), 로그인 버튼 — 미설치 PC에서 실제 시험 안 함
+- 캘린더 새 배치는 가짜 데이터 미리보기로만 확인(실제 화면 미확인). Google 캘린더 연동은 미구현(데이터 구조만 대비: id·start/end·updatedAt·googleId)
+- 다른 선생님 PC: Google 로그인 앱이 "확인되지 않은 앱" → 최대 100명, 경고 화면에서 고급 → 이동
+- 위젯 📨 코드의 `OLD_LIST_AREA`/이동 규칙은 예전 목록이 남아 있는 다른 사용자 호환용 — 지우지 말 것
+
+## 주의사항
+- 공용 파일(`main.js`, `preload.js`, `index.html`/`app.js`, `theme-*.css`)은 **수정 직전에 다시 읽고 작은 Edit**로.
+- 화면 스크립트에서 `$('id')`로 찾는 요소를 HTML에서 지우면 예전엔 스크립트 전체가 멈췄음(v1.6~1.9.1 빈 화면 버그). 지금은 `$()`가 빈 요소를 돌려주고 `scripts/check.js`가 잡지만, HTML 요소를 지울 때 JS도 함께 정리.
+- 클래스 이름 충돌 주의(예: 캘린더 행에 `line`/`text` 클래스를 줬다가 막대 스타일이 행 전체에 적용된 적 있음 → `mode-line`/`mode-text` 사용).
+- C: 드라이브 여유 공간이 적었던 적 있음(0.5GB). 저장 실패 시 파일이 잘리지 않았는지 `node scripts/check.js`로 확인.
+- 학교망: HTTPS 검사 프록시가 있어 Node 기본 fetch 대신 Electron `net.fetch` 사용. winget msstore 소스는 인증서 오류.
+- `.git/packed-refs.lock`이 남아 태그 작업이 실패하면, git 프로세스가 없는지 확인 후 0바이트 잠금 파일만 삭제.
