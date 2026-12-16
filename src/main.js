@@ -769,15 +769,40 @@ function setUpdateStatus(s) {
   win?.webContents.send('update-status', s);
 }
 
+// 학교망에서는 GitHub 응답이 20초 넘게 걸리기도 함 → 45초까지 기다리고, 결과는 항상 알려 줌
+let checking = null;
 async function checkForUpdates() {
   if (!app.isPackaged || !autoUpdater) return { state: 'dev' };
   if (updateReady || updateStatus.state === 'downloading') return updateStatus;
-  try {
-    await autoUpdater.checkForUpdates();
-  } catch (e) {
-    setUpdateStatus({ state: 'error', message: String(e?.message || e).split('\n')[0] });
-  }
-  return updateStatus;
+  if (checking) return checking; // 이미 확인 중이면 그 결과를 같이 기다림
+  checking = (async () => {
+    setUpdateStatus({ state: 'checking' });
+    let timer;
+    try {
+      const r = await Promise.race([
+        autoUpdater.checkForUpdates(),
+        new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('TIMEOUT')), 45 * 1000))),
+      ]);
+      // 이벤트가 오지 않은 경우에도 결과로 판단
+      if (updateStatus.state === 'checking') {
+        const v = r?.updateInfo?.version;
+        if (v && v !== app.getVersion() && r?.isUpdateAvailable !== false) setUpdateStatus({ state: 'downloading', version: v, percent: 0 });
+        else setUpdateStatus({ state: 'latest' });
+      }
+    } catch (e) {
+      const msg = String(e?.message || e).split('\n')[0];
+      setUpdateStatus({
+        state: 'error',
+        message: msg === 'TIMEOUT' ? '응답이 너무 늦어요 (인터넷이 느릴 수 있어요)' : msg,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (updateStatus.state !== 'downloading') updateStatus = { ...updateStatus, checkedAt: Date.now() };
+    win?.webContents.send('update-status', updateStatus);
+    return updateStatus;
+  })().finally(() => (checking = null));
+  return checking;
 }
 
 function installUpdate() {

@@ -718,18 +718,21 @@ function renderUpdate(s) {
   updState = s || { state: 'idle' };
   const v = $('appVersion').textContent || '';
   const btn = $('btnCheckUpdate');
+  const at = updState.checkedAt
+    ? ' · ' + new Date(updState.checkedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' 확인'
+    : '';
   const text = {
     dev: '개발용 실행 중 (설치 버전에서만 업데이트)',
     idle: `현재 ${v}`,
-    checking: '확인 중…',
-    latest: `최신 버전입니다 (${v})`,
+    checking: '확인 중… (최대 45초)',
+    latest: `✅ 최신 버전입니다 (${v})${at}`,
     downloading: `새 버전 v${updState.version || ''} 받는 중… ${updState.percent || 0}%`,
     ready: `새 버전 v${updState.version} 준비 완료`,
-    error: '확인 실패 (인터넷 연결 확인)',
+    error: `⚠ 확인 실패 — ${updState.message || '인터넷 연결을 확인해 주세요'}`,
   }[updState.state] || '';
   $('updStatus').textContent = text;
-  if (updState.state === 'error' && updState.message) $('updStatus').title = updState.message;
-  btn.textContent = updState.state === 'ready' ? '지금 업데이트' : '업데이트 확인';
+  $('updStatus').title = updState.state === 'error' ? updState.message || '' : '';
+  btn.textContent = updState.state === 'ready' ? '지금 업데이트' : updState.state === 'error' ? '다시 시도' : '업데이트 확인';
   btn.disabled = ['dev', 'checking', 'downloading'].includes(updState.state);
   btn.classList.toggle('hidden', updState.state === 'dev');
   if (updState.state === 'ready') showUpdate(updState.version);
@@ -738,7 +741,8 @@ $('btnCheckUpdate').onclick = async () => {
   if (updState.state === 'ready') return window.gt.installUpdate();
   renderUpdate({ state: 'checking' });
   const r = await window.gt.checkUpdate();
-  if (r.ok) renderUpdate(r.data);
+  // 실패해도 버튼이 "확인 중"에 멈추지 않게 항상 결과 표시
+  renderUpdate(r.ok ? r.data : { state: 'error', message: r.error });
 };
 window.gt.onUpdateStatus(renderUpdate);
 
