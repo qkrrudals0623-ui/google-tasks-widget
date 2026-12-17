@@ -207,49 +207,63 @@ button.primary:disabled { opacity: 0.6; cursor: default; }
 .msg-form select option { background: #2b2b2b; color: #ececec; }
 html[data-theme="light"] .msg-form select option { background: #fff; color: #202124; }
 
-/* 할 일 작성·수정 팝업, 오른쪽 클릭 메뉴 */
+/* 할 일 작성·수정 팝업, 오른쪽 클릭 메뉴 — 색·글자·간격을 한 규격으로 (라이트는 theme-light.css에서 변수만 바꿈) */
+:root {
+  --m-bg: #2a2a2a; --m-field: rgba(255, 255, 255, 0.07); --m-line: rgba(255, 255, 255, 0.14);
+  --m-fg: #ececec; --m-muted: #a5a5a5; --m-accent: #ececec; --m-on-accent: #1e1e1e; --m-hover: rgba(255, 255, 255, 0.1);
+}
 #addTitle { cursor: pointer; }
-.modal { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; padding: 10px; }
+.modal { position: absolute; inset: 0; z-index: 20; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; padding: 8px; }
 .modal-box {
-  width: 100%; max-height: 100%; overflow-y: auto; padding: 12px; border-radius: 10px;
-  background: #2b2c2f; border: 1px solid rgba(255, 255, 255, 0.12);
-  display: flex; flex-direction: column; gap: 8px; user-select: text;
+  position: relative; width: 100%; max-height: 100%; overflow-y: auto; padding: 14px 14px 14px; border-radius: 14px;
+  background: var(--m-bg); color: var(--m-fg); border: 1px solid var(--m-line);
+  display: flex; flex-direction: column; gap: 12px; user-select: text; font-size: 13px; font-weight: 500;
 }
-.modal-head { font-weight: 700; font-size: 14px; }
-.modal-box label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.modal-box input, .modal-box textarea {
-  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px;
-  color: inherit; padding: 6px 8px; font-size: 13px; outline: none; resize: vertical; width: 100%;
+.m-x { align-self: flex-end; margin: -4px -4px -6px 0; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--m-muted); font-size: 15px; cursor: pointer; }
+.m-x:hover { background: var(--m-hover); color: var(--m-fg); }
+.m-title { font: inherit; font-size: 20px; font-weight: 500; color: var(--m-fg); background: transparent; border: 0; border-bottom: 2px solid var(--m-line); border-radius: 0; outline: none; padding: 4px 2px 6px; margin: 0 0 4px 34px; width: calc(100% - 34px); }
+.m-title:focus { border-bottom-color: var(--m-accent); }
+.modal-box ::placeholder { color: var(--m-muted); font-weight: 400; }
+.mrow { display: flex; align-items: flex-start; gap: 10px; }
+.mrow.hidden { display: none; }
+.mi { width: 24px; flex: none; text-align: center; padding-top: 7px; color: var(--m-muted); font-size: 14px; }
+.mcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.mline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; position: relative; }
+.chip { height: 34px; padding: 0 14px; border-radius: 8px; border: 0; background: var(--m-field); color: var(--m-muted); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.chip.set { color: var(--m-fg); font-weight: 600; }
+.chip:hover { background: var(--m-hover); }
+.chip.hidden, .x-small.hidden { display: none; }
+.x-small { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--m-muted); font-size: 12px; cursor: pointer; }
+.x-small:hover { background: var(--m-hover); color: var(--m-fg); }
+.ghost { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.m-check { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; padding-left: 2px; }
+.m-check.hidden { display: none; }
+.m-check input { accent-color: var(--m-accent); width: 16px; height: 16px; margin: 0; }
+.mrow textarea, .mrow select {
+  font: inherit; font-size: 13px; font-weight: 500; color: var(--m-fg); width: 100%; min-width: 0;
+  background: var(--m-field); border: 1px solid transparent; border-radius: 8px; outline: none; padding: 0 12px;
 }
-.modal-box input:focus, .modal-box textarea:focus { border-color: #8ab4f8; }
-.modal-box input[type="date"] { color-scheme: dark; width: auto; flex: none; }
-.date-row { display: flex; align-items: center; gap: 8px; }
-.modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 2px; }
+.mrow textarea { padding: 9px 12px; resize: vertical; line-height: 1.5; min-height: 78px; }
+.mrow select { height: 34px; cursor: pointer; width: auto; max-width: 100%; padding-right: 8px; }
+.mrow textarea:focus, .mrow select:focus { border-color: var(--m-accent); }
+.mrow select option { background: var(--m-bg); color: var(--m-fg); }
+.modal-actions { display: flex; justify-content: flex-end; align-items: center; margin-top: 2px; }
+.modal-actions .primary { background: var(--m-accent); color: var(--m-on-accent); height: 36px; padding: 0 24px; border-radius: 18px; border: 0; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.modal-actions .primary:hover { filter: brightness(1.08); }
+/* 목록 만들기 팝업의 입력칸 */
+#listForm input { font: inherit; font-size: 14px; color: var(--m-fg); background: var(--m-field); border: 1px solid transparent; border-radius: 8px; outline: none; padding: 0 12px; height: 38px; width: 100%; }
+#listForm input:focus { border-color: var(--m-accent); }
 .ctx {
   position: fixed; z-index: 30; margin: 0; padding: 4px; list-style: none; min-width: 150px; max-width: 260px;
-  background: #2b2c2f; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); max-height: 70vh; overflow-y: auto;
+  background: var(--m-bg); color: var(--m-fg); border: 1px solid var(--m-line); border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); max-height: 70vh; overflow-y: auto; font-size: 13px; font-weight: 500;
 }
-.ctx li { padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ctx li:hover { background: rgba(255, 255, 255, 0.1); }
-.ctx li.head { cursor: default; color: #9aa0a6; font-size: 11px; margin-top: 2px; }
+.ctx li { padding: 7px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx li:hover { background: var(--m-hover); }
+.ctx li.head { cursor: default; color: var(--m-muted); font-size: 11px; margin-top: 2px; }
 .ctx li.head:hover { background: none; }
 .ctx li.sub { padding-left: 22px; }
 .ctx li.danger { color: #f28b82; }
-
-/* 할 일 팝업(구글 할 일 느낌): 큰 제목칸 + 아이콘 줄 */
-.modal-box { gap: 6px; padding: 14px; }
-.m-title { font-size: 15px !important; font-weight: 700; background: transparent !important; border: 0 !important; border-bottom: 2px solid rgba(255, 255, 255, 0.18) !important; border-radius: 0 !important; padding: 6px 2px !important; }
-.m-title:focus { border-bottom-color: #8ab4f8 !important; }
-.mrow { display: flex; align-items: flex-start; gap: 10px; }
-.mrow.hidden { display: none; }
-.mi { width: 20px; flex: none; text-align: center; padding-top: 6px; opacity: 0.75; }
-.mrow textarea { flex: 1; min-width: 0; }
-.mf { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ml { width: 44px; flex: none; font-size: 12px; opacity: 0.7; }
-.mf select { flex: 1; min-width: 0; width: auto; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; color: inherit; padding: 5px 6px; font-size: 12px; outline: none; }
-.mf select option { background: #2b2b2b; color: #ececec; }
-.mquick .mf { gap: 6px; }
-.mquick button { background: rgba(255, 255, 255, 0.08); border: 0; color: inherit; border-radius: 12px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
-.mquick button:hover { background: rgba(255, 255, 255, 0.16); }
 .due.start { margin-left: 4px; }
+.m-x, .x-small { color: var(--m-muted) !important; }
+.m-x:hover, .x-small:hover { color: var(--m-fg) !important; }

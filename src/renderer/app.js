@@ -134,7 +134,7 @@ function taskEl(t) {
     }, 220); // 더블클릭(수정)과 구분
   };
 
-  const { start, text: noteText } = splitNotes(t.notes);
+  const { start, time: dueTime, text: noteText } = splitNotes(t.notes);
   if (noteText) {
     const n = document.createElement('div');
     n.className = 'notes';
@@ -152,7 +152,7 @@ function taskEl(t) {
   if (di) {
     const d = document.createElement('span');
     d.className = 'due ' + di.cls;
-    d.textContent = '📅 ' + di.label;
+    d.textContent = '📅 ' + di.label + (dueTime ? ' ' + dueTime : '');
     body.appendChild(d);
   }
   if (isOpen) {
@@ -392,14 +392,28 @@ async function removeTask(t) {
   await mutate(() => call(window.gt.remove(listId, t.id)));
 }
 
-// ---------- 시작일 (Google Tasks API에는 시작일 칸이 없어서 세부정보 맨 앞 "[시작일 YYYY-MM-DD]"로 저장) ----------
-const START_RE = /^\[시작일 (\d{4}-\d{2}-\d{2})\]\n?/;
+// ---------- 시작일·마감 시간 (Google Tasks API에는 이 칸이 없어서 세부정보 맨 앞 "[시작일 YYYY-MM-DD]" "[마감시간 HH:MM]" 줄로 저장) ----------
+const META_RE = /^\[(시작일|마감시간) ([0-9:-]+)\]\n?/;
 function splitNotes(n) {
-  const m = START_RE.exec(n || '');
-  return m ? { start: m[1], text: (n || '').slice(m[0].length) } : { start: '', text: n || '' };
+  let rest = n || '';
+  const out = { start: '', time: '', text: '' };
+  for (let m; (m = META_RE.exec(rest)); rest = rest.slice(m[0].length)) out[m[1] === '시작일' ? 'start' : 'time'] = m[2];
+  out.text = rest;
+  return out;
 }
-const joinNotes = (start, text) => (start ? '[시작일 ' + start + ']' + (text ? '\n' : '') : '') + text;
+const joinNotes = (start, time, text) =>
+  (start ? '[시작일 ' + start + ']\n' : '') + (time ? '[마감시간 ' + time + ']\n' : '') + text;
 const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function koDate(s) {
+  if (!s) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  return (y !== new Date().getFullYear() ? y + '년 ' : '') + m + '월 ' + d + '일';
+}
+function koTime(s) {
+  if (!s) return '';
+  const [h, m] = s.split(':').map(Number);
+  return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + String(m).padStart(2, '0');
+}
 
 // ---------- 할 일 작성·수정 팝업 ----------
 let modalTask = null; // null이면 새로 추가, 아니면 수정할 할 일
@@ -421,16 +435,50 @@ function fillParents() {
   const tops = state.tasks.filter((t) => t.status !== 'completed' && !t.parent && !t._tmp);
   fillSelect($('mParent'), [['', '없음 (일반 할 일)'], ...tops.map((t) => [t.id, t.title || '(제목 없음)'])], '');
 }
+// 날짜·시간 칩: 눌러서 달력/시간 선택기를 열고, 고른 값을 칩에 "12월 17일" "오후 4:30"으로 보여 줌
+function refreshChips() {
+  $('mStartBtn').textContent = $('mStart').value ? koDate($('mStart').value) : '시작일 추가';
+  $('mDueBtn').textContent = $('mDue').value ? koDate($('mDue').value) : '마감일 추가';
+  $('mStartBtn').classList.toggle('set', !!$('mStart').value);
+  $('mDueBtn').classList.toggle('set', !!$('mDue').value);
+  $('mStartClear').classList.toggle('hidden', !$('mStart').value);
+  $('mDueClear').classList.toggle('hidden', !$('mDue').value);
+  const hasDue = !!$('mDue').value;
+  $('mAllDayRow').classList.toggle('hidden', !hasDue);
+  const allDay = $('mAllDay').checked;
+  $('mTimeBtn').classList.toggle('hidden', !hasDue || allDay);
+  $('mTimeBtn').textContent = $('mTime').value ? koTime($('mTime').value) : '시간 선택';
+  $('mTimeBtn').classList.toggle('set', !!$('mTime').value);
+}
+function pick(btnId, inputId) {
+  $(btnId).onclick = () => {
+    try { $(inputId).showPicker(); } catch { $(inputId).focus(); }
+  };
+  $(inputId).onchange = refreshChips;
+}
+pick('mStartBtn', 'mStart');
+pick('mDueBtn', 'mDue');
+pick('mTimeBtn', 'mTime');
+$('mAllDay').onchange = () => {
+  if (!$('mAllDay').checked && !$('mTime').value) $('mTime').value = '09:00';
+  refreshChips();
+};
+$('mStartClear').onclick = () => { $('mStart').value = ''; refreshChips(); };
+$('mDueClear').onclick = () => { $('mDue').value = ''; $('mTime').value = ''; $('mAllDay').checked = true; refreshChips(); };
+$('mClose').onclick = () => closeTaskModal();
+
 function openTaskModal(t) {
   if (t?._tmp) return; // 아직 저장 중
   closeCtx();
   modalTask = t || null;
-  $('mHead').textContent = t ? '할 일 수정' : '새 할 일';
-  const { start, text } = splitNotes(t?.notes);
+  const { start, time, text } = splitNotes(t?.notes);
   $('mTitle').value = t?.title || '';
   $('mNotes').value = text;
   $('mStart').value = start;
   $('mDue').value = t?.due ? t.due.slice(0, 10) : '';
+  $('mTime').value = time;
+  $('mAllDay').checked = !time;
+  refreshChips();
   fillSelect($('mList'), state.lists.map((l) => [l.id, l.title]), state.listId);
   fillParents();
   $('taskModal').classList.remove('hidden');
@@ -449,16 +497,6 @@ $('addTitle').onkeydown = (e) => {
   }
 };
 $('mList').onchange = fillParents;
-$('mCancel').onclick = closeTaskModal;
-$('mStartClear').onclick = () => ($('mStart').value = '');
-$('mDueClear').onclick = () => ($('mDue').value = '');
-$('mQuick').onclick = (e) => {
-  const n = e.target.closest('button')?.dataset.add;
-  if (n == null) return;
-  const d = new Date();
-  d.setDate(d.getDate() + Number(n));
-  $('mDue').value = ymd(d);
-};
 $('taskModal').onmousedown = (e) => {
   if (e.target === $('taskModal')) closeTaskModal(); // 바깥 클릭
 };
@@ -470,11 +508,13 @@ $('taskForm').onsubmit = async (e) => {
   e.preventDefault();
   const title = $('mTitle').value.trim();
   if (!title) return $('mTitle').focus();
+  const due = $('mDue').value;
   const f = {
     title,
     notes: $('mNotes').value.trim(),
     start: $('mStart').value,
-    due: $('mDue').value,
+    due,
+    time: due && !$('mAllDay').checked ? $('mTime').value : '',
     listId: $('mList').value,
     parent: $('mParentRow').classList.contains('hidden') ? '' : $('mParent').value,
   };
@@ -488,10 +528,10 @@ $('taskForm').onsubmit = async (e) => {
   else await addNew(f);
 };
 
-async function addNew({ title, notes, start, due, listId: toListId, parent }) {
+async function addNew({ title, notes, start, due, time, listId: toListId, parent }) {
   if (!state.listId) return;
   const task = { title };
-  const n = joinNotes(start, notes);
+  const n = joinNotes(start, time, notes);
   if (n) task.notes = n;
   if (due) task.due = due + 'T00:00:00.000Z';
   const listId = toListId || state.listId;
@@ -519,9 +559,9 @@ async function addNew({ title, notes, start, due, listId: toListId, parent }) {
   });
 }
 
-async function saveEdit(t, { title, notes, start, due, listId: toListId }) {
+async function saveEdit(t, { title, notes, start, due, time, listId: toListId }) {
   const dueIso = due ? due + 'T00:00:00.000Z' : null;
-  const fullNotes = joinNotes(start, notes);
+  const fullNotes = joinNotes(start, time, notes);
   const moving = toListId && toListId !== state.listId;
   const same = !moving && title === (t.title || '') && fullNotes === (t.notes || '') &&
     dueIso === (t.due ? t.due.slice(0, 10) + 'T00:00:00.000Z' : null);

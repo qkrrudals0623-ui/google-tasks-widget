@@ -61,27 +61,36 @@
       </div>
     </section>
 
-    <!-- 할 일 작성·수정 팝업 -->
+    <!-- 할 일 작성·수정 팝업 (구글 할 일 모양) -->
     <div id="taskModal" class="modal hidden">
       <form id="taskForm" class="modal-box">
-        <div id="mHead" class="modal-head">새 할 일</div>
-        <input id="mTitle" class="m-title" type="text" maxlength="1024" autocomplete="off" placeholder="제목" />
-        <div class="mrow"><span class="mi" title="세부정보">☰</span>
-          <textarea id="mNotes" rows="3" placeholder="세부정보 추가"></textarea></div>
-        <div class="mrow"><span class="mi" title="시작일">▶</span>
-          <span class="mf"><span class="ml">시작일</span><input id="mStart" type="date" /><button id="mStartClear" class="link" type="button">지우기</button></span></div>
-        <div class="mrow"><span class="mi" title="마감일">📅</span>
-          <span class="mf"><span class="ml">마감일</span><input id="mDue" type="date" /><button id="mDueClear" class="link" type="button">지우기</button></span></div>
-        <div class="mrow mquick"><span class="mi"></span>
-          <span id="mQuick" class="mf">
-            <button type="button" data-add="0">오늘</button><button type="button" data-add="1">내일</button><button type="button" data-add="7">다음 주</button>
-          </span></div>
-        <div class="mrow"><span class="mi" title="목록">📂</span>
-          <span class="mf"><span class="ml">목록</span><select id="mList"></select></span></div>
+        <button id="mClose" class="m-x" type="button" title="닫기">✕</button>
+        <input id="mTitle" class="m-title" type="text" maxlength="1024" autocomplete="off" placeholder="제목 추가" />
+        <div class="mrow"><span class="mi" title="마감">◷</span>
+          <div class="mcol">
+            <div class="mline">
+              <button id="mDueBtn" class="chip" type="button">마감일 추가</button>
+              <button id="mTimeBtn" class="chip hidden" type="button">시간 선택</button>
+              <button id="mDueClear" class="x-small hidden" type="button" title="마감 지우기">✕</button>
+              <input id="mDue" class="ghost" type="date" tabindex="-1" /><input id="mTime" class="ghost" type="time" tabindex="-1" />
+            </div>
+            <label id="mAllDayRow" class="m-check hidden"><input id="mAllDay" type="checkbox" checked /> 종일</label>
+          </div>
+        </div>
+        <div class="mrow"><span class="mi" title="시작">▶</span>
+          <div class="mcol"><div class="mline">
+            <button id="mStartBtn" class="chip" type="button">시작일 추가</button>
+            <button id="mStartClear" class="x-small hidden" type="button" title="시작일 지우기">✕</button>
+            <input id="mStart" class="ghost" type="date" tabindex="-1" />
+          </div></div>
+        </div>
+        <div class="mrow"><span class="mi" title="설명">☰</span>
+          <textarea id="mNotes" rows="3" placeholder="설명 추가"></textarea></div>
+        <div class="mrow"><span class="mi" title="목록">▤</span>
+          <div class="mcol"><select id="mList"></select></div></div>
         <div id="mParentRow" class="mrow"><span class="mi" title="상위 할 일">↳</span>
-          <span class="mf"><span class="ml">상위</span><select id="mParent"></select></span></div>
+          <div class="mcol"><select id="mParent"></select></div></div>
         <div class="modal-actions">
-          <button id="mCancel" class="link" type="button">취소</button>
           <button class="primary" type="submit">저장</button>
         </div>
       </form>
@@ -90,7 +99,7 @@
     <div id="listModal" class="modal hidden">
       <form id="listForm" class="modal-box">
         <div id="lHead" class="modal-head">새 목록 만들기</div>
-        <input id="lName" class="m-title" type="text" maxlength="255" autocomplete="off" placeholder="목록 이름" />
+        <input id="lName" type="text" maxlength="255" autocomplete="off" placeholder="목록 이름" />
         <div class="modal-actions">
           <button id="lCancel" class="link" type="button">취소</button>
           <button class="primary" type="submit">저장</button>
