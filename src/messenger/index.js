@@ -320,8 +320,17 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 ## 관련성 판단 (relevance)
 - 기본은 \`mine\`. 애매하면 \`mine\`.
 - \`not_me\`: 본문만 봐도 **확실히** 내가 대상이 아닌 것만. (예: 다른 학년 담임만 대상, 다른 교과 교사만 대상, 내가 수업하지 않는 반·교시의 시간표 변경, 감독·당번 명단에 내 이름이 없음)
-- \`chat\`: 업무와 무관한 **일반 대화**. (인사, 안부, 잡담, 감사 인사, "네 알겠습니다" 같은 단순 답장, 점심·회식·사적인 약속 잡담, 이모티콘만 있는 쪽지 등)
-  처리할 일도, 알아 둘 업무 내용도 없으면 \`chat\`. 업무 내용이 조금이라도 섞여 있으면 \`chat\`이 아니라 \`mine\`.
+- \`chat\`: 업무와 무관한 **일반 대화**. 다음은 모두 \`chat\`입니다.
+  · 짧은 답장: "네 알겠습니다", "확인했습니다", "감사합니다", "넵" 등 한두 줄 답
+  · 인사·안부: "수고하세요", "좋은 하루 되세요", 축하·위로 인사
+  · 이모티콘만 있거나 내용이 거의 없는 쪽지
+  · **주고받는 대화**: 업무 이야기라도 서로 의견·질문·답을 주고받는 대화형 쪽지("이거 어떻게 할까요?", "그렇게 하죠", "저는 괜찮아요", 대화 중간의 짧은 의견·확인). 대화 중간 쪽지는 모두 \`chat\`입니다.
+  · **경조사·부고**: 결혼·출산·상가 소식 안내
+  · **행사 후기·사진 공유**: 지난 행사의 후기, 사진·자료 공유 (다음에 할 일이 따로 없는 것)
+  · **영업·홍보**: 업체 홍보, 광고, 외부 설문·이벤트 안내
+  · **일방적인 안내·요청**(공지, 공문 안내, 제출·회신·참석 요청, 일정 통보처럼 한 번 전하는 글)만 \`mine\`으로 분류합니다. 대화인지 헷갈리면 처리할 일(제출·회신·참석·기한)이 본문에 분명히 있을 때만 \`mine\`, 없으면 \`chat\`.
+- 전체 공지·단체 쪽지와 할 일이 없는 단순 업무 안내(급식 변경, 시설 점검, 결과 보고 등)는 \`chat\`이 **아닙니다**. \`mine\`으로 분류하고 \`action_required\`만 false로 합니다. 기한이 이미 지난 안내도 \`mine\`으로 그대로 넣습니다.
+- **반복 쪽지**: 이미 분류한 쪽지와 제목·내용이 거의 같은 쪽지(같은 안내를 다시 보낸 것)는 새로 항목을 만들지 말고 \`chat\`, \`exclude_reason\`에 "중복"이라고 적습니다. 기한이나 내용이 **바뀐** 경우에만 기존 항목을 고칩니다.
 - \`not_me\`·\`chat\`이면 \`exclude_reason\`에 근거 한 줄. 이 두 가지는 위젯이 Google Tasks에 넣지 않습니다.
 
 ## 영역 (area) — 일곱 중 하나
@@ -444,13 +453,17 @@ async function sync(dir, api) {
     };
 
     let added = 0, updated = 0, moved = 0, excluded = 0;
+    const seen = new Set(); // 같은 제목·기한의 반복 쪽지는 처음 것만 넣는다
     for (const it of items) {
       const list = listOf(it);
       const prev = synced[it.id];
       const h = hashOf(it);
+      const dupKey = String(it.title || '').replace(/\s+/g, '').toLowerCase() + '|' + (it.due || '');
+      const dup = !isSkipped(it) && !!it.title && seen.has(dupKey);
+      if (!isSkipped(it) && it.title) seen.add(dupKey);
 
       if (!prev) {
-        if (isSkipped(it)) { excluded++; continue; }
+        if (isSkipped(it) || dup) { excluded++; continue; }
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
         synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
