@@ -26,7 +26,11 @@ const OLD_LIST_AREA = { '메신저 쪽지': '기타', '들어야 할 연수': '�
 
 const areaOf = (it) => (AREA_LIST[it.area] ? it.area : OLD_LIST_AREA[it.list] || '기타');
 const isTodo = (it) => it.action_required !== false;
-const listOf = (it) => (isTodo(it) ? TODO_LIST : AREA_LIST[areaOf(it)]);
+// 분류된 쪽지는 모두 '내가 할 일' 목록 한 곳에 넣는다 (영역은 제목 앞 [영역] 표시로 구분).
+// 예전 영역별 목록(AREA_LIST)에 들어간 항목은 sync()가 '내가 할 일'로 옮긴다.
+const listOf = () => TODO_LIST;
+// 일반 대화·잡담 등 업무와 무관한 쪽지는 Tasks에 넣지 않는다
+const isSkipped = (it) => it.relevance === 'not_me' || it.relevance === 'chat';
 
 // ---------- 1) 수집기 ----------
 let collector = null;
@@ -316,7 +320,9 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 ## 관련성 판단 (relevance)
 - 기본은 \`mine\`. 애매하면 \`mine\`.
 - \`not_me\`: 본문만 봐도 **확실히** 내가 대상이 아닌 것만. (예: 다른 학년 담임만 대상, 다른 교과 교사만 대상, 내가 수업하지 않는 반·교시의 시간표 변경, 감독·당번 명단에 내 이름이 없음)
-  \`not_me\`이면 \`exclude_reason\`에 근거 한 줄.
+- \`chat\`: 업무와 무관한 **일반 대화**. (인사, 안부, 잡담, 감사 인사, "네 알겠습니다" 같은 단순 답장, 점심·회식·사적인 약속 잡담, 이모티콘만 있는 쪽지 등)
+  처리할 일도, 알아 둘 업무 내용도 없으면 \`chat\`. 업무 내용이 조금이라도 섞여 있으면 \`chat\`이 아니라 \`mine\`.
+- \`not_me\`·\`chat\`이면 \`exclude_reason\`에 근거 한 줄. 이 두 가지는 위젯이 Google Tasks에 넣지 않습니다.
 
 ## 영역 (area) — 일곱 중 하나
 - \`담임\`: 담임 업무 (진학·원서·생활기록부·학급 운영·학부모 안내 등)
@@ -327,7 +333,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - \`공문\`: 공문 공람·접수·배부 안내, 회신·보고·제출 요청, 문서번호가 적힌 쪽지. notes에 공문 제목, 보낸 부서, 할 일, 회신 기한.
 - \`기타\`: 그 밖의 모든 쪽지.
 - 여러 영역에 걸치면 우선순위: 연수 → 출결 → 담임 → 수업 → 공문 → 기타. (연수 내용이면 공문으로 왔어도 연수) 애매하면 \`기타\`.
-- 어느 목록에 넣을지와 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 정해 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
+- 분류된 쪽지(\`mine\`)는 모두 Google Tasks의 \`내가 할 일\` 목록 한 곳에 들어갑니다. 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
 
 ## JSON 형식
 \`\`\`json
@@ -349,6 +355,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
   ]
 }
 \`\`\`
+- \`relevance\`: \`mine\` | \`not_me\` | \`chat\` 중 하나.
 - \`id\`: 머리줄의 id 그대로 (중복 방지 키). 쪽지 하나에 항목 하나.
 - \`title\`: 40자 이내, 할 일 중심. 나머지는 \`notes\`.
 - \`due\`: 본문에서 확인되는 기한(YYYY-MM-DD), 없으면 null.
@@ -443,7 +450,7 @@ async function sync(dir, api) {
       const h = hashOf(it);
 
       if (!prev) {
-        if (it.relevance === 'not_me') { excluded++; continue; }
+        if (isSkipped(it)) { excluded++; continue; }
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
         synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
