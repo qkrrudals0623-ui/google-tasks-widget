@@ -84,6 +84,24 @@ function applyOpacity(v) {
 ipcRenderer.invoke('opacity').then(applyOpacity).catch(() => {});
 ipcRenderer.on('opacity-changed', (_e, v) => applyOpacity(v));
 
+// "Made by 우라늄": 가장 넓은 위젯 창 하나에만 오른쪽 아래에 옅게 표시 (main.js updateCredit)
+function showCredit(on) {
+  const set = () => {
+    let e = document.getElementById('madeByCredit');
+    if (!on) return e && e.remove();
+    if (e) return;
+    e = document.createElement('div');
+    e.id = 'madeByCredit';
+    e.textContent = 'Made by 우라늄';
+    e.style.cssText = 'position:fixed;right:16px;bottom:8px;font-size:10px;line-height:1;opacity:0.3;pointer-events:none;white-space:nowrap;z-index:5;color:inherit;user-select:none;';
+    document.body.append(e);
+  };
+  if (document.body) set();
+  else document.addEventListener('DOMContentLoaded', set, { once: true });
+}
+ipcRenderer.invoke('credit-me').then(showCredit).catch(() => {});
+ipcRenderer.on('credit', (_e, on) => showCredit(on));
+
 // 글꼴: renderer/fonts.css가 --app-font 변수를 사용
 function applyFont(css) {
   const set = () => document.documentElement.style.setProperty('--app-font', css);

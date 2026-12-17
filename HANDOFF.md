@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-17, v1.17.0)
+# HANDOFF — 학교 위젯 (2026-12-17, v1.18.0)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -90,3 +90,8 @@
 - **글꼴별 글자 크기 보정**: `fonts.css`의 각 `@font-face`에 `size-adjust`(수트=100% 기준, 한글 폭·글자 높이를 Electron 캔버스로 재서 계산: 나눔스퀘어 네오 91, 본고딕 93, Noto Serif 88, 넥슨 96, 몽토리 106, 프리젠테이션 108, 강원교육새음체 140, 박다현체 133, 희조이 100). 새 글꼴을 넣을 때도 같은 방식으로 잰 뒤 값을 넣을 것.
 - **할 일 추가·수정 팝업을 구글 할 일 모양으로**: 큰 밑줄 제목, 오른쪽 위 ✕, 날짜·시간 칩(숨은 date/time 입력의 `showPicker()`), 종일 체크, 설명, 목록(+새로 만들 때 상위 할 일), 저장 알약 버튼. 색은 `--m-*` 변수(style.css, 라이트는 theme-light.css). **마감 시간**은 API가 저장하지 않아 시작일처럼 세부정보 맨 앞 `[마감시간 HH:MM]` 줄로 저장(`splitNotes/joinNotes`), 목록에 "📅 12/24 16:30"으로 표시. **반복은 API가 지원하지 않아 뺌.**
 - 배포할 때 `src/changelog.json`에 새 버전 항목 추가할 것.
+
+## v1.18.0 (2026-12-17 배포)
+- **글꼴 잘림·튀어나옴 수정**: `fonts.css`의 각 `@font-face`에 `ascent-override/descent-override/line-gap-override`를 글꼴별로 지정(한글·영문·숫자·g j p q y를 캔버스로 재서 글자가 줄 칸 안에 들어오게. 값 계산: C=(한글 윗높이-아랫깊이)/2, H=max(63, 윗높이-C+3, 아랫깊이+C+3), ascent=C+H, descent=H-C) + `html, body, input, select, button, textarea { line-height: 1.25 }`로 줄 높이를 모든 글꼴에서 같게(수트와 동일) → 칸 크기가 글꼴 때문에 변하지 않음. **새 글꼴을 넣을 때는 size-adjust와 함께 이 값도 재서 넣을 것.**
+- **아이콘**: 검정 둥근 사각형 + 흰색 필기체 U + 밑줄 서명 획(`scripts/make-icon.js`, 무채색). 사용자와 질문으로 정함(필기체·검정+흰색·글자는 U만 크게).
+- **"Made by 우라늄"**: 보이는 위젯 창 중 가장 넓은 창 하나의 오른쪽 아래에 옅게(`main.js updateCredit` 1.5초마다 계산, `preload.js showCredit`, IPC `credit`/`credit-me`). 설정 창·업데이트 팝업에는 안 나옴.

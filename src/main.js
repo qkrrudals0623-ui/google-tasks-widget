@@ -677,6 +677,28 @@ function calEventDelete(id) {
 
 const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
+// ---------- "Made by 우라늄" 문구: 보이는 위젯 중 가장 넓은 창 하나의 오른쪽 아래에만 ----------
+let creditId = null;
+function creditOwner() {
+  const cands = [win, mealWin, rosterWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed() && w.isVisible());
+  let best = null;
+  let bestScore = -1;
+  for (const w of cands) {
+    const b = w.getBounds();
+    const score = b.width * 100000 + b.width * b.height; // 너비 우선, 같으면 넓이
+    if (score > bestScore) { best = w; bestScore = score; }
+  }
+  return best;
+}
+function updateCredit() {
+  const owner = creditOwner();
+  const id = owner ? owner.webContents.id : null;
+  if (id === creditId) return;
+  creditId = id;
+  for (const w of allWindows()) w.webContents.send('credit', w.webContents.id === id);
+}
+setInterval(updateCredit, 1500);
+
 function toggleWindow() {
   if (!win) return;
   if (win.isVisible()) win.hide();
@@ -1156,6 +1178,7 @@ function registerIpc() {
   }));
   ipcMain.handle('whats-new', wrap(async () => ({ version: app.getVersion(), notes: whatsNewNotes() })));
   ipcMain.handle('show-whats-new', wrap(async () => showWhatsNew()));
+  ipcMain.handle('credit-me', (e) => e.sender.id === creditId);
   ipcMain.handle('open-settings-window', wrap(async (tab) => openSettings(String(tab || 'common'))));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,

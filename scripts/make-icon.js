@@ -1,4 +1,4 @@
-// Generates the app icon (rounded square, blue gradient, white check + list lines).
+// Generates the app icon (black rounded square, white cursive "U" + signature underline).
 //   build/icon.png      256px  (electron-builder → installer / desktop shortcut)
 //   build/icon.ico      16..256px multi-size
 //   src/assets/icon.png 256px  (window + tray icon at runtime)
@@ -21,60 +21,52 @@ function sdSegment(x, y, x1, y1, x2, y2) {
   return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
 }
 
-// 학교 위젯 아이콘: 파란 둥근 사각형 위 흰 타일 4개 (✓ 할 일 · 🗓 달력 · 🍱 급식 · 📋 명렬표)
-// Shapes in a 256-unit design space. Returns RGBA (0..1).
-const ACCENT = [47, 84, 214];
-function mark(tile, u, v) {
-  // u, v: 타일 중심 기준 좌표 (-38..38). 반환: 표시 덮임 정도 0..1
-  const cover = (d) => clamp01(0.5 - d);
-  if (tile === 0) {
-    // ✓ 체크
-    const d = Math.min(sdSegment(u, v, -19, 1, -6, 14), sdSegment(u, v, -6, 14, 19, -13));
-    return cover(d - 6.5);
+// 우라늄 아이콘: 검정 둥근 사각형 위 흰색 필기체 "U" + 얇은 밑줄 서명 획 (무채색, 다크 테마와 어울림)
+// 획은 3차 곡선을 잘게 나눈 선분으로 그리고, 굵기(반지름)를 곡선을 따라 바꿔 펜글씨처럼 보이게 한다.
+function cubic(p0, p1, p2, p3, r0, r1, n = 48) {
+  const out = [];
+  for (let k = 0; k <= n; k++) {
+    const t = k / n, u = 1 - t;
+    out.push([
+      u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+      u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1],
+      lerp(r0, r1, t * t * (3 - 2 * t)),
+    ]);
   }
-  if (tile === 1) {
-    // 🗓 달력: 위쪽 띠 + 점 4개
-    let c = cover(sdRoundRect(u, v, 0, -17, 22, 6, 3));
-    for (const [px, py] of [[-10, 3], [10, 3], [-10, 18], [10, 18]]) c = Math.max(c, cover(Math.hypot(u - px, v - py) - 5));
-    return c;
+  return out;
+}
+const STROKES = [
+  cubic([80, 64], [88, 100], [90, 150], [108, 184], 11.5, 12),   // 굵은 내려긋기 (왼쪽 획)
+  cubic([108, 184], [122, 208], [152, 204], [168, 168], 12, 5.5), // 둥근 바닥 → 가늘어짐
+  cubic([168, 168], [174, 140], [178, 100], [178, 66], 5.5, 4),   // 가는 올려긋기 (오른쪽 획)
+  cubic([178, 66], [182, 56], [192, 54], [200, 46], 4, 2.5, 24),  // 끝 꼬리
+  cubic([62, 218], [104, 206], [160, 206], [204, 214], 1.5, 3.2, 40), // 밑줄 서명
+  cubic([64, 62], [70, 52], [80, 48], [92, 52], 1.5, 6.5, 24),    // 시작 획(머리 장식)
+];
+const SEGS = STROKES.flatMap((pts) => pts.slice(1).map((p, k) => [pts[k], p]));
+function ink(x, y, grow) {
+  // 가장 가까운 획까지의 거리 - 그 위치의 굵기 → 안쪽이면 음수
+  let best = 1e9;
+  for (const [a, b] of SEGS) {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const L2 = dx * dx + dy * dy || 1;
+    const t = clamp01(((x - a[0]) * dx + (y - a[1]) * dy) / L2);
+    const d = Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy)) - (lerp(a[2], b[2], t) + grow);
+    if (d < best) best = d;
   }
-  if (tile === 2) {
-    // 🍱 그릇: 아래 반원 + 테두리
-    const bowl = v >= -2 ? cover(Math.hypot(u, v + 2) - 22) : 0;
-    const rim = cover(sdRoundRect(u, v, 0, -4, 26, 3.5, 3));
-    return Math.max(bowl, rim);
-  }
-  // 📋 목록: 줄 3개
-  let c = 0;
-  for (const yy of [-13, 0, 13]) c = Math.max(c, cover(sdSegment(u, v, -17, yy, 17, yy) - 4));
-  return c;
+  return best;
 }
 
 function shade(x, y, simple) {
-  // background squircle
   const dBg = sdRoundRect(x, y, 128, 128, 120, 120, 54);
   const aBg = clamp01(0.5 - dBg);
   if (aBg <= 0) return [0, 0, 0, 0];
-  const t = clamp01((x + y) / 512); // diagonal gradient
-  let r = lerp(84, 44, t), g = lerp(150, 72, t), b = lerp(255, 214, t);
-  const hl = clamp01(1 - y / 140) * 0.1; // soft top highlight
-  r = lerp(r, 255, hl); g = lerp(g, 255, hl); b = lerp(b, 255, hl);
-
-  // 2x2 tiles
-  const centers = [[84, 84], [172, 84], [84, 172], [172, 172]];
-  const half = simple ? 35 : 38;
-  for (let i = 0; i < 4; i++) {
-    const [cx, cy] = centers[i];
-    const a = clamp01(0.5 - sdRoundRect(x, y, cx, cy, half, half, simple ? 10 : 16));
-    if (a <= 0) continue;
-    let tr = 255, tg = 255, tb = 255;
-    if (!simple || i === 0) {
-      const m = mark(i, (x - cx) * (simple ? 0.8 : 1), (y - cy) * (simple ? 0.8 : 1));
-      tr = lerp(tr, ACCENT[0], m); tg = lerp(tg, ACCENT[1], m); tb = lerp(tb, ACCENT[2], m);
-    }
-    r = lerp(r, tr, a * 0.97); g = lerp(g, tg, a * 0.97); b = lerp(b, tb, a * 0.97);
-  }
-  return [r / 255, g / 255, b / 255, aBg];
+  const t = clamp01((x + y) / 512);
+  let v = lerp(14, 44, t); // 거의 검정 → 진회색 대각선
+  v = lerp(v, 90, clamp01(1 - y / 110) * 0.12); // 위쪽 옅은 빛
+  const m = clamp01(0.5 - ink(x, y, simple ? 4 : 0)); // 작은 크기에서는 획을 굵게
+  v = lerp(v, 246, m);
+  return [v / 255, v / 255, v / 255, aBg];
 }
 
 function render(size) {
