@@ -21,6 +21,7 @@ function showTab(tab) {
   if (tab === 'tasks') renderTasksTab();
   if (tab === 'meal') renderMealTab();
   if (tab === 'calendar') renderCalTab();
+  if (tab === 'roster') loadRoster();
   if (tab === 'messenger') loadMsg(true);
 }
 $('tabs').onclick = (e) => {
@@ -50,14 +51,17 @@ async function renderFonts() {
   const f = await window.gt.fonts();
   if (!f.ok) return;
   $('optFont').replaceChildren(
-    ...f.data.list.map(({ key, label }) => {
+    ...f.data.list.map(({ key, label, css }) => {
       const o = document.createElement('option');
       o.value = key;
       o.textContent = label;
+      o.style.fontFamily = css + ', sans-serif'; // 목록에서 각 글꼴로 미리보기
+      o.dataset.css = css;
       return o;
     })
   );
   $('optFont').value = f.data.current;
+  showFontSample();
 }
 $('optMeal').onchange = (e) => window.gt.setWidget('meal', e.target.checked);
 $('optCalendar').onchange = (e) => window.gt.setWidget('calendar', e.target.checked);
@@ -73,7 +77,14 @@ $('optOpacity').oninput = (e) => {
   $('opacityVal').textContent = e.target.value + '%';
   window.gt.setOpacity(Number(e.target.value) / 100);
 };
-$('optFont').onchange = (e) => window.gt.setFont(e.target.value);
+function showFontSample() {
+  const css = $('optFont').selectedOptions[0]?.dataset.css;
+  $('fontSample').style.fontFamily = css ? css + ', sans-serif' : '';
+}
+$('optFont').onchange = (e) => {
+  window.gt.setFont(e.target.value);
+  showFontSample();
+};
 $('themeSeg').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.theme;
   if (t) window.gt.setTheme(t);
@@ -166,6 +177,131 @@ $('calStyleSeg').onclick = async (e) => {
 };
 window.cal.onSettingsChanged(renderCalTab);
 
+// ---------- 명렬표 (명단 고치기) ----------
+let rDraft = []; // [{ no, name }]
+let rTitle = '';
+const SKIP_WORDS = new Set(['남', '여', '남자', '여자', '학번', '번호', '이름', '성명', '성별', '반', '번']);
+function parseLines(text) {
+  const out = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const cells = (line.includes('\t') ? line.split('\t') : line.includes(',') ? line.split(',') : line.split(/\s+/))
+      .map((c) => c.trim())
+      .filter(Boolean);
+    const nums = cells.filter((c) => /^\d+$/.test(c));
+    const words = cells.filter((c) => !/^\d+$/.test(c) && !SKIP_WORDS.has(c) && !/^사용법/.test(c));
+    if (!words.length) continue; // 이름이 없는 줄(머리글 등)은 건너뜀
+    if (!nums.length && /학번|성명|이름/.test(line)) continue;
+    const no = nums.sort((a, b) => b.length - a.length)[0] || ''; // 가장 긴 숫자 = 학번
+    out.push({ no, name: words[0] });
+  }
+  return out;
+}
+const byNo = (a, b) =>
+  a.no && b.no ? a.no.localeCompare(b.no, 'ko', { numeric: true }) : a.no ? -1 : b.no ? 1 : 0;
+let rMsgTimer;
+function rSay(msg) {
+  $('rMsg').textContent = msg || '';
+  clearTimeout(rMsgTimer);
+  if (msg) rMsgTimer = setTimeout(() => ($('rMsg').textContent = ''), 4000);
+}
+function renderRows(focusLast = false) {
+  const list = $('rRows');
+  list.replaceChildren(
+    ...rDraft.map((st, i) => {
+      const li = document.createElement('li');
+      li.className = 'r-row';
+      const no = document.createElement('input');
+      no.className = 'no-in';
+      no.value = st.no;
+      no.placeholder = '학번';
+      no.oninput = () => (st.no = no.value.trim());
+      const name = document.createElement('input');
+      name.className = 'name-in';
+      name.value = st.name;
+      name.placeholder = '이름';
+      name.oninput = () => (st.name = name.value.trim());
+      // 학번 Enter → 이름, 이름 Enter → 다음 줄(마지막이면 새 줄)
+      no.onkeydown = (e) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), name.focus());
+      name.onkeydown = (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        const next = list.children[i + 1]?.querySelector('.no-in');
+        if (next) next.focus();
+        else addRow();
+      };
+      const del = document.createElement('button');
+      del.className = 'r-del';
+      del.type = 'button';
+      del.textContent = '✕';
+      del.title = '이 학생 지우기';
+      del.onclick = () => {
+        rDraft.splice(i, 1);
+        renderRows();
+      };
+      li.append(no, name, del);
+      return li;
+    })
+  );
+  $('rCount').textContent = '(' + rDraft.filter((st) => st.name).length + '명)';
+  if (focusLast) list.lastElementChild?.querySelector('.no-in')?.focus();
+}
+function addRow() {
+  rDraft.push({ no: '', name: '' });
+  renderRows(true);
+  $('rRows').lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
+async function loadRoster() {
+  const r = await window.roster.load();
+  if (!r.ok) return rSay('⚠ ' + r.error);
+  const d = r.data;
+  rTitle = d.title || '';
+  rDraft = (Array.isArray(d.students) ? d.students : []).map((st) => ({ no: st.no || '', name: st.name || '' }));
+  $('rTitle').value = rTitle;
+  $('rPasteBox').value = '';
+  $('rPasteReplace').checked = false;
+  $('rPasteDetails').open = rDraft.length === 0; // 처음이면 붙여넣기 칸을 펼쳐 둠
+  updateParseMsg();
+  renderRows();
+}
+function updateParseMsg() {
+  const n = parseLines($('rPasteBox').value).length;
+  $('rParseMsg').textContent = n ? n + '명 인식됨' : '';
+}
+$('rPasteBox').addEventListener('input', updateParseMsg);
+$('rAddRow').onclick = addRow;
+$('rReload').onclick = loadRoster;
+$('rApplyPaste').onclick = () => {
+  const parsed = parseLines($('rPasteBox').value);
+  if (!parsed.length) return rSay('붙여넣은 내용에서 학생을 찾지 못했어요');
+  if ($('rPasteReplace').checked) rDraft = [];
+  // 같은 학번이 이미 있으면 이름만 바꾸고, 없으면 추가
+  for (const p of parsed) {
+    const same = p.no && rDraft.find((d) => d.no === p.no);
+    if (same) same.name = p.name;
+    else rDraft.push(p);
+  }
+  rDraft = rDraft.filter((d) => d.no || d.name).sort(byNo);
+  $('rPasteBox').value = '';
+  updateParseMsg();
+  renderRows();
+  rSay(parsed.length + '명을 넣었어요. 저장을 눌러 주세요.');
+};
+$('rTemplate').onclick = async () => {
+  const r = await window.roster.saveTemplate();
+  if (!r.ok) rSay('⚠ ' + r.error);
+  else if (r.data) rSay('엑셀 양식을 저장했어요');
+};
+$('rSave').onclick = async () => {
+  const students = rDraft.filter((st) => st.name).map((st) => ({ no: st.no, name: st.name })).sort(byNo);
+  const r = await window.roster.save({ title: $('rTitle').value.trim(), students, checkDate: '' });
+  if (!r.ok) return rSay('⚠ 저장 실패: ' + r.error);
+  rDraft = students;
+  renderRows();
+  rSay(students.length + '명 저장됨');
+};
+
 // ---------- 📨 메신저 쪽지 ----------
 const MSG_FIELDS = { name: 'msgName', homeroom: 'msgHomeroom', subject: 'msgSubject', duties: 'msgDuties', classes: 'msgClasses', ttTeacher: 'msgTtTeacher', timetable: 'msgTimetable' };
 function fmtTime(iso) {
@@ -209,6 +345,10 @@ function renderMsg(s) {
   $('btnMsgPickCli').textContent = `${s.tool === 'codex' ? 'codex.exe' : 'claude.exe'} 직접 찾기…`;
   $('btnMsgClearCli').classList.toggle('hidden', !s.cli?.custom?.[s.tool]);
   $('optMsgAuto').checked = s.aiAuto;
+  $('optMsgClean').checked = s.autoClean !== false;
+  $('msgCleanInfo').textContent = s.cleanLast?.at
+    ? `마지막 정리 ${fmtTime(s.cleanLast.at)} · ${s.cleanLast.removed}건 정리 (${(s.cleanLast.freed / 1024).toFixed(0)}KB 확보)`
+    : '';
   $('btnMsgRunAI').disabled = !has || s.aiRunning;
   $('btnMsgRunAI').textContent = s.aiRunning ? '⏳ 분류 중…' : '▶ 지금 분류하기';
 
@@ -324,6 +464,18 @@ $('btnMsgPrompt').onclick = async () => {
   setStatus(r.ok ? `프롬프트를 복사했어요. ${tool}에 붙여넣으세요.` : '⚠ ' + r.error);
 };
 $('btnMsgFolder').onclick = () => window.gt.msgOpenFolder();
+$('optMsgClean').onchange = async (e) => {
+  const r = await window.gt.msgSet({ autoClean: e.target.checked });
+  if (r.ok) renderMsg(r.data);
+};
+$('btnMsgClean').onclick = async () => {
+  $('btnMsgClean').disabled = true;
+  const r = await window.gt.msgClean();
+  $('btnMsgClean').disabled = false;
+  if (!r.ok) return setStatus('⚠ ' + r.error, true);
+  renderMsg(r.data.state);
+  setStatus(r.data.removed ? `🧹 ${r.data.removed}건을 정리했어요 (${(r.data.freed / 1024).toFixed(0)}KB)` : '정리할 쪽지가 없어요 (분류가 끝난 한 달 지난 쪽지만 정리해요)');
+};
 $('optMsgAuto').onchange = async (e) => {
   const r = await window.gt.msgSet({ aiAuto: e.target.checked });
   if (r.ok) renderMsg(r.data);
@@ -368,6 +520,7 @@ function renderUpdate(s) {
   btn.disabled = ['dev', 'checking', 'downloading'].includes(updState.state);
   btn.classList.toggle('hidden', updState.state === 'dev');
 }
+$('btnWhatsNew').onclick = () => window.gt.showWhatsNew();
 $('btnCheckUpdate').onclick = async () => {
   if (updState.state === 'ready') return window.gt.installUpdate();
   renderUpdate({ state: 'checking' });

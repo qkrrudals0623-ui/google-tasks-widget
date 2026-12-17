@@ -247,6 +247,56 @@ function messagesSignature(dir) {
   }
 }
 
+// ---------- 오래된 쪽지 정리 ----------
+// 수집 후 days일이 지났고, AI가 이미 분류한 쪽지(summary·synced.json에 id가 있는 것)만 messages_*.txt에서 지운다.
+// 아직 분류하지 않은 쪽지는 오래돼도 남긴다. 중복 수집 방지 기록(seen_hashes.txt)은 그대로라 다시 모이지 않는다.
+function cleanOld(dir, days = 30) {
+  const known = new Set();
+  try { for (const k of Object.keys(readJson(path.join(dir, 'synced.json'), {}))) known.add(k); } catch {}
+  try {
+    const sdir = path.join(dir, 'summary');
+    for (const n of fs.readdirSync(sdir).filter((x) => /\.json$/i.test(x))) {
+      const j = readJson(path.join(sdir, n), null);
+      if (j && Array.isArray(j.items)) for (const it of j.items) if (it?.id) known.add(String(it.id));
+    }
+  } catch {}
+  const limit = Date.now() - days * 24 * 60 * 60 * 1000;
+  let removed = 0, freed = 0;
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((n) => /^messages_\d{6}\.txt$/.test(n)); } catch {}
+  for (const n of files) {
+    const f = path.join(dir, n);
+    try {
+      const raw = fs.readFileSync(f, 'utf8');
+      const hasBom = raw.charCodeAt(0) === 0xfeff;
+      const text = hasBom ? raw.slice(1) : raw;
+      const blocks = text.split(/(?=^={20}\s)/m);
+      const keep = [];
+      let dropped = 0;
+      for (const b of blocks) {
+        const m = /^={20}\s+(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})\s+\[.*\]\s+id=([0-9a-f]+)/i.exec(b);
+        if (m) {
+          const at = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+          if (at < limit && known.has(m[7].toLowerCase())) { dropped++; continue; }
+        }
+        keep.push(b);
+      }
+      if (!dropped) continue;
+      const rest = keep.join('');
+      const before = Buffer.byteLength(raw);
+      if (!rest.trim()) fs.unlinkSync(f);
+      else {
+        const tmp = f + '.tmp';
+        fs.writeFileSync(tmp, (hasBom ? '\ufeff' : '') + rest);
+        fs.renameSync(tmp, f);
+      }
+      removed += dropped;
+      freed += before - (rest.trim() ? Buffer.byteLength(rest) : 0);
+    } catch {}
+  }
+  return { removed, freed };
+}
+
 let aiChild = null;
 const aiRunning = () => !!aiChild;
 
@@ -503,7 +553,7 @@ async function sync(dir, api) {
 }
 
 module.exports = {
-  startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS,
+  startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS, cleanOld, messagesSignature,
   findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
   installClaude, installRunning, openLogin, cliLoggedIn, clearCliCache,
   _test: { listOf, toTask, shouldMove, hashOf, appxInfo },

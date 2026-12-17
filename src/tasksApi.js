@@ -58,7 +58,9 @@ async function listTasks(listId, showCompleted) {
   return out;
 }
 
-const addTask = (listId, task) => call('POST', `/lists/${enc(listId)}/tasks`, task);
+// task.parent 가 있으면 그 할 일의 하위 할 일로 만든다 (API는 parent를 주소 뒤에 붙여야 함)
+const addTask = (listId, { parent, ...task }) =>
+  call('POST', `/lists/${enc(listId)}/tasks${parent ? `?parent=${enc(parent)}` : ''}`, task);
 
 const updateTask = (listId, taskId, patch) =>
   call('PATCH', `/lists/${enc(listId)}/tasks/${enc(taskId)}`, patch);
@@ -71,7 +73,10 @@ const clearCompleted = (listId) => call('POST', `/lists/${enc(listId)}/clear`);
 const getTask = (listId, taskId) => call('GET', `/lists/${enc(listId)}/tasks/${enc(taskId)}`);
 
 const addTaskList = (title) => call('POST', '/users/@me/lists', { title });
+const renameTaskList = (listId, title) => call('PATCH', `/users/@me/lists/${enc(listId)}`, { title });
+const deleteTaskList = (listId) => call('DELETE', `/users/@me/lists/${enc(listId)}`);
 
 module.exports = {
   listTaskLists, listTasks, addTask, updateTask, deleteTask, clearCompleted, getTask, addTaskList,
+  renameTaskList, deleteTaskList,
 };

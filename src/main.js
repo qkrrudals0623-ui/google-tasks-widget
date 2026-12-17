@@ -33,6 +33,7 @@ const defaults = {
   ttEnabled: true, // 설정 > 위젯 관리 > 시간표
   theme: 'system', // 'system' | 'light' | 'dark'
   font: 'suite', // FONTS 키
+  lastSeenVersion: '', // 업데이트 안내 팝업을 마지막으로 보여 준 버전
 };
 
 // 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
@@ -43,6 +44,10 @@ const FONTS = {
   notoserif: { label: 'Noto Serif KR (명조)', css: '"W-NotoSerif"' },
   nexon: { label: '넥슨 Lv.2 고딕', css: '"W-NexonLv2"' },
   mongtori: { label: '그리운 몽토리체', css: '"W-Mongtori"' },
+  heejoy: { label: '희조이', css: '"W-Heejoy"' },
+  freesentation: { label: '프리젠테이션', css: '"W-Freesentation"' },
+  gangwon: { label: '강원교육새음체', css: '"W-GangwonSaeeum"' },
+  parkdahyun: { label: '온글잎 박다현체', css: '"W-ParkDaHyun"' },
 };
 const fontCss = () => (FONTS[settings.font] || FONTS.suite).css;
 const mealDefaults = {
@@ -85,6 +90,8 @@ function loadSettings() {
     aiAuto: true, // 2시간마다 PC의 Claude Code / Codex로 자동 분류 (방법 A)
     aiLast: null, // { at, ok, message|error }
     aiSig: '', // 마지막으로 분류한 쪽지 파일 상태 (새 쪽지가 없으면 건너뜀)
+    autoClean: true, // 분류가 끝난 쪽지는 한 달이 지나면 자동 정리
+    cleanLast: null, // { at, removed, freed }
     cliPath: {}, // { claude?, codex? } 자동으로 못 찾을 때 사용자가 직접 고른 실행 파일
     ...settings.messenger,
   };
@@ -390,6 +397,7 @@ function saveRoster(data) {
     })),
   };
   writeJsonSafe(rosterFile(), clean);
+  if (rosterAlive()) rosterWin.webContents.send('roster-changed'); // 설정에서 고치면 명렬표 창에 바로 반영
 }
 
 function createRosterWindow() {
@@ -759,6 +767,49 @@ function openSettings(tab = 'common') {
   settingsWin.on('closed', () => (settingsWin = null));
 }
 
+// ---------- 업데이트 안내 팝업 (새 버전으로 처음 켰을 때 바뀐 점을 보여 줌, 내용은 src/changelog.json) ----------
+let whatsNewWin = null;
+function whatsNewNotes(v = app.getVersion()) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(__dirname, 'changelog.json'), 'utf8'));
+    return Array.isArray(j[v]) ? j[v].map(String) : [];
+  } catch {
+    return [];
+  }
+}
+function showWhatsNew() {
+  if (whatsNewWin && !whatsNewWin.isDestroyed()) {
+    whatsNewWin.focus();
+    return;
+  }
+  if (!whatsNewNotes().length) return;
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = Math.min(460, wa.width), h = Math.min(430, wa.height);
+  whatsNewWin = new BrowserWindow({
+    width: w,
+    height: h,
+    x: wa.x + Math.round((wa.width - w) / 2),
+    y: wa.y + Math.round((wa.height - h) / 2),
+    title: '업데이트 안내',
+    autoHideMenuBar: true,
+    minimizable: false,
+    maximizable: false,
+    alwaysOnTop: true,
+    backgroundColor: effectiveTheme() === 'dark' ? '#1e1e1e' : '#ffffff',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  whatsNewWin.setMenuBarVisibility(false);
+  whatsNewWin.loadFile(path.join(__dirname, 'renderer', 'whatsnew.html'));
+  whatsNewWin.on('closed', () => (whatsNewWin = null));
+}
+function maybeShowWhatsNew() {
+  const v = app.getVersion();
+  if (settings.lastSeenVersion === v) return;
+  settings.lastSeenVersion = v;
+  saveSettings();
+  setTimeout(showWhatsNew, 3000); // 위젯 창이 먼저 뜬 뒤에
+}
+
 // ---------- auto update (installer build only) ----------
 let autoUpdater = null;
 let updateReady = null; // version string once downloaded
@@ -995,6 +1046,9 @@ function registerIpc() {
   ipcMain.handle('lists', wrap(() => api.listTaskLists()));
   ipcMain.handle('tasks', wrap((listId, showCompleted) => api.listTasks(listId, showCompleted)));
   ipcMain.handle('add', wrap((listId, task) => api.addTask(listId, task)));
+  ipcMain.handle('list-add', wrap((title) => api.addTaskList(String(title || '').trim().slice(0, 255))));
+  ipcMain.handle('list-rename', wrap((id, title) => api.renameTaskList(id, String(title || '').trim().slice(0, 255))));
+  ipcMain.handle('list-delete', wrap((id) => api.deleteTaskList(id)));
   ipcMain.handle('update', wrap((listId, id, patch) => api.updateTask(listId, id, patch)));
   ipcMain.handle('delete', wrap((listId, id) => api.deleteTask(listId, id)));
   ipcMain.handle('clear-completed', wrap((listId) => api.clearCompleted(listId)));
@@ -1092,7 +1146,7 @@ function registerIpc() {
   ipcMain.handle('font', () => fontCss());
   ipcMain.handle('fonts', wrap(async () => ({
     current: FONTS[settings.font] ? settings.font : 'suite',
-    list: Object.entries(FONTS).map(([key, f]) => ({ key, label: f.label })),
+    list: Object.entries(FONTS).map(([key, f]) => ({ key, label: f.label, css: f.css })),
   })));
   ipcMain.handle('set-font', wrap(async (key) => {
     if (!FONTS[key]) return;
@@ -1100,6 +1154,8 @@ function registerIpc() {
     saveSettings();
     for (const w of allWindows()) w.webContents.send('font-changed', fontCss());
   }));
+  ipcMain.handle('whats-new', wrap(async () => ({ version: app.getVersion(), notes: whatsNewNotes() })));
+  ipcMain.handle('show-whats-new', wrap(async () => showWhatsNew()));
   ipcMain.handle('open-settings-window', wrap(async (tab) => openSettings(String(tab || 'common'))));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,
@@ -1136,6 +1192,7 @@ function registerIpc() {
     if (patch && typeof patch === 'object') {
       if ('tool' in patch && ['claude', 'codex'].includes(patch.tool)) m.tool = patch.tool;
       if ('aiAuto' in patch) m.aiAuto = !!patch.aiAuto;
+      if ('autoClean' in patch) m.autoClean = !!patch.autoClean;
       if ('profile' in patch && patch.profile && typeof patch.profile === 'object') {
         const p = {};
         for (const k of ['name', 'homeroom', 'subject', 'duties', 'classes', 'timetable', 'ttTeacher'])
@@ -1150,6 +1207,10 @@ function registerIpc() {
     }
     saveSettings();
     return msgState();
+  }));
+  ipcMain.handle('msg-clean', wrap(async () => {
+    const r = cleanMessages();
+    return { ...r, state: msgState() };
   }));
   ipcMain.handle('msg-copy-prompt', wrap(async () => {
     const { clipboard } = require('electron');
@@ -1275,6 +1336,8 @@ function msgState() {
     last: m.last,
     loggedIn: auth.isLoggedIn(),
     aiAuto: m.aiAuto,
+    autoClean: m.autoClean,
+    cleanLast: m.cleanLast,
     aiLast: m.aiLast,
     aiRunning: messenger.aiRunning(),
     cli: messenger.cliStatus(),
@@ -1320,6 +1383,19 @@ async function syncMessenger() {
   settingsSend('msg-changed');
 }
 
+// 분류가 끝난 쪽지 중 한 달 지난 것 정리 (저장 공간 절약)
+function cleanMessages() {
+  const m = settings.messenger;
+  const dir = msgDir();
+  const before = messenger.messagesSignature(dir);
+  const r = messenger.cleanOld(dir, 30);
+  if (m.aiSig === before) m.aiSig = messenger.messagesSignature(dir); // 정리 때문에 "새 쪽지"로 오해하지 않게
+  m.cleanLast = { at: new Date().toISOString(), ...r };
+  saveSettings();
+  settingsSend('msg-changed');
+  return r;
+}
+
 function startMessenger() {
   const dir = msgDir();
   fs.mkdirSync(path.join(dir, 'summary'), { recursive: true });
@@ -1328,6 +1404,8 @@ function startMessenger() {
   msgTimer = setInterval(() => {
     syncMessenger();
     runMessengerAI(false);
+    const last = settings.messenger.cleanLast?.at ? new Date(settings.messenger.cleanLast.at).getTime() : 0;
+    if (settings.messenger.autoClean && Date.now() - last > 23 * 60 * 60 * 1000) cleanMessages(); // 하루 한 번
   }, 10 * 60 * 1000);
   // AI가 summary JSON을 쓰면 곧바로 반영
   try {
@@ -1370,6 +1448,7 @@ app.whenReady().then(() => {
   createTray();
   setupAutoUpdate();
   if (settings.messenger.enabled) startMessenger();
+  maybeShowWhatsNew();
 });
 
 app.on('before-quit', () => {

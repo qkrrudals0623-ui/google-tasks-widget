@@ -14,6 +14,7 @@
   <div class="card">
     <header class="titlebar">
       <select id="listSelect" title="목록 선택"></select>
+      <button id="btnLists" class="icon" title="목록 만들기·이름 바꾸기·삭제">⋯</button>
       <div class="actions">
         <button id="btnSettings" class="icon" title="설정">⚙</button>
         <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
@@ -63,14 +64,35 @@
     <!-- 할 일 작성·수정 팝업 -->
     <div id="taskModal" class="modal hidden">
       <form id="taskForm" class="modal-box">
-        <div id="mHead" class="modal-head">할 일 추가</div>
-        <label>제목 <input id="mTitle" type="text" maxlength="1024" autocomplete="off" placeholder="할 일 제목" /></label>
-        <label>내용 <textarea id="mNotes" rows="4" placeholder="자세한 내용 (선택)"></textarea></label>
-        <label>마감일 <span class="muted">(연도·월·일, 선택)</span>
-          <span class="date-row"><input id="mDue" type="date" /><button id="mDueClear" class="link" type="button">지우기</button></span>
-        </label>
+        <div id="mHead" class="modal-head">새 할 일</div>
+        <input id="mTitle" class="m-title" type="text" maxlength="1024" autocomplete="off" placeholder="제목" />
+        <div class="mrow"><span class="mi" title="세부정보">☰</span>
+          <textarea id="mNotes" rows="3" placeholder="세부정보 추가"></textarea></div>
+        <div class="mrow"><span class="mi" title="시작일">▶</span>
+          <span class="mf"><span class="ml">시작일</span><input id="mStart" type="date" /><button id="mStartClear" class="link" type="button">지우기</button></span></div>
+        <div class="mrow"><span class="mi" title="마감일">📅</span>
+          <span class="mf"><span class="ml">마감일</span><input id="mDue" type="date" /><button id="mDueClear" class="link" type="button">지우기</button></span></div>
+        <div class="mrow mquick"><span class="mi"></span>
+          <span id="mQuick" class="mf">
+            <button type="button" data-add="0">오늘</button><button type="button" data-add="1">내일</button><button type="button" data-add="7">다음 주</button>
+          </span></div>
+        <div class="mrow"><span class="mi" title="목록">📂</span>
+          <span class="mf"><span class="ml">목록</span><select id="mList"></select></span></div>
+        <div id="mParentRow" class="mrow"><span class="mi" title="상위 할 일">↳</span>
+          <span class="mf"><span class="ml">상위</span><select id="mParent"></select></span></div>
         <div class="modal-actions">
           <button id="mCancel" class="link" type="button">취소</button>
+          <button class="primary" type="submit">저장</button>
+        </div>
+      </form>
+    </div>
+    <!-- 목록 만들기·이름 바꾸기 팝업 -->
+    <div id="listModal" class="modal hidden">
+      <form id="listForm" class="modal-box">
+        <div id="lHead" class="modal-head">새 목록 만들기</div>
+        <input id="lName" class="m-title" type="text" maxlength="255" autocomplete="off" placeholder="목록 이름" />
+        <div class="modal-actions">
+          <button id="lCancel" class="link" type="button">취소</button>
           <button class="primary" type="submit">저장</button>
         </div>
       </form>

@@ -2249,6 +2249,19 @@
 /* 그리운 몽토리체 */
 @font-face { font-family: "W-Mongtori"; font-weight: 100 900; src: url("fonts/mongtori/Griun_Mongtori-Rg.woff2") format("woff2"); }
 
+/* 희조이 — Heejung Kim */
+@font-face { font-family: "W-Heejoy"; font-weight: 100 599; src: url("fonts/heejoy/HEEJOY-Regular.woff2") format("woff2"); }
+@font-face { font-family: "W-Heejoy"; font-weight: 600 900; src: url("fonts/heejoy/HEEJOY-Bold.woff2") format("woff2"); }
+
+/* 프리젠테이션 Freesentation (가변) — 이주임 */
+@font-face { font-family: "W-Freesentation"; font-weight: 100 900; src: url("fonts/freesentation/FreesentationVF.woff2") format("woff2"); }
+
+/* 강원교육새음체 — 강원특별자치도교육청 */
+@font-face { font-family: "W-GangwonSaeeum"; font-weight: 100 900; src: url("fonts/gangwon/GangwonEduSaeeum_OTFMediumA.woff") format("woff"); }
+
+/* 온글잎 박다현체 — 온글잎 */
+@font-face { font-family: "W-ParkDaHyun"; font-weight: 100 900; src: url("fonts/ownglyph/Ownglyph_ParkDaHyun.woff2") format("woff2"); }
+
 html, body, input, select, button {
   font-family: var(--app-font, "W-SUITE"), "Malgun Gothic", sans-serif;
 }

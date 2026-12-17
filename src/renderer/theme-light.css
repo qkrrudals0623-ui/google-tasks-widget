@@ -196,3 +196,10 @@ html[data-theme="light"] .modal-box input[type="date"] { color-scheme: light; }
 html[data-theme="light"] .ctx li:hover { background: rgba(0, 0, 0, 0.07); }
 html[data-theme="light"] .ctx li.head { color: #5f6368; }
 html[data-theme="light"] .ctx li.danger { color: #d93025; }
+
+html[data-theme="light"] .m-title { border-bottom-color: rgba(0, 0, 0, 0.2) !important; background: transparent !important; }
+html[data-theme="light"] .m-title:focus { border-bottom-color: #1a73e8 !important; }
+html[data-theme="light"] .mf select { background: #f1f3f4; border-color: rgba(0, 0, 0, 0.12); }
+html[data-theme="light"] .mf select option { background: #fff; color: #202124; }
+html[data-theme="light"] .mquick button { background: rgba(0, 0, 0, 0.06); }
+html[data-theme="light"] .mquick button:hover { background: rgba(0, 0, 0, 0.12); }

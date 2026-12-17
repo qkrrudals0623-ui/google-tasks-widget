@@ -17,7 +17,6 @@
       <div class="actions">
         <button id="btnSettings" class="icon" title="설정" data-tab="roster">⚙</button>
         <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
-        <button id="btnEdit" class="icon" title="명단 편집 (추가·수정·삭제)">✎</button>
         <button id="btnHide" class="icon" title="숨기기 (트레이 아이콘으로 다시 열기)">—</button>
       </div>
     </header>
@@ -27,38 +26,7 @@
       <div class="countbar"><span id="countMsg" class="muted"></span></div>
       <ul id="studentList" class="students"></ul>
       <div id="emptyMsg" class="muted center hidden">
-        아직 학생이 없어요.<br />위의 ✎ 를 눌러 명단을 넣어 주세요.
-      </div>
-    </section>
-
-    <!-- 편집 (✎) -->
-    <section id="viewEdit" class="view hidden">
-      <label class="field-label" for="titleInput">반 이름</label>
-      <input id="titleInput" class="text" type="text" placeholder="예: 3학년 8반" autocomplete="off" />
-
-      <div class="edit-head">
-        <span class="field-label">명단 <span id="editCount" class="muted"></span></span>
-        <button id="btnAddRow" class="link" type="button">+ 한 명 추가</button>
-      </div>
-      <ul id="editList" class="edit-rows"></ul>
-
-      <details id="pasteDetails" class="paste">
-        <summary>📋 엑셀·나이스에서 붙여넣기</summary>
-        <div class="paste-body">
-          <textarea id="pasteBox" spellcheck="false"
-            placeholder="엑셀이나 나이스에서 학번·이름 칸을 복사해 여기에 붙여넣으세요.&#10;예)&#10;3801	홍길동&#10;3802	김철수"></textarea>
-          <div class="paste-actions">
-            <button id="btnTemplate" class="link" type="button">📥 엑셀 양식 받기</button>
-            <span id="parseMsg" class="muted"></span>
-            <button id="btnApplyPaste" class="primary small" type="button">명단에 넣기</button>
-          </div>
-          <label class="muted replace"><input type="checkbox" id="pasteReplace" /> 기존 명단을 지우고 새로 넣기</label>
-        </div>
-      </details>
-
-      <div class="edit-actions">
-        <button id="btnCancelEdit" class="link" type="button">← 취소</button>
-        <button id="btnSaveEdit" class="primary" type="button">저장</button>
+        아직 학생이 없어요.<br />⚙ 설정의 「명렬표」 탭에서 명단을 넣어 주세요.
       </div>
     </section>
 

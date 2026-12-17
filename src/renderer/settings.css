@@ -75,3 +75,24 @@ button.primary:disabled, button.link:disabled { opacity: 0.5; cursor: default; }
 .msg-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; }
 
 .foot { display: flex; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel); min-height: 34px; }
+
+/* 명렬표 편집 */
+.field-label { display: block; font-size: 12px; margin: 4px 2px 3px; color: var(--muted); }
+#rTitle { width: 100%; }
+.r-head { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.r-rows { list-style: none; margin: 2px 0 8px; padding: 0; max-height: 280px; overflow-y: auto; }
+.r-row { display: flex; gap: 4px; align-items: center; margin-bottom: 3px; }
+.r-row .no-in { width: 90px; flex: none; }
+.r-row .name-in { flex: 1; min-width: 0; }
+.r-del { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.r-del:hover { color: #d93025; background: var(--hover); }
+.paste { margin-bottom: 8px; }
+.paste summary { cursor: pointer; padding: 4px 0; }
+.paste-body { display: flex; flex-direction: column; gap: 4px; }
+.paste-body textarea { width: 100%; resize: vertical; }
+
+/* 업데이트 안내 팝업 */
+body.whatsnew h2 { margin: 6px 2px 12px; font-size: 16px; }
+.wn-list { margin: 0; padding: 0 0 0 4px; list-style: none; }
+.wn-list li { position: relative; padding: 6px 4px 6px 20px; line-height: 1.55; }
+.wn-list li::before { content: "•"; position: absolute; left: 6px; color: var(--muted); }

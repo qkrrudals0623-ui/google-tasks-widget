@@ -15,6 +15,7 @@ function showView(name) {
   for (const v of ['viewSetup', 'viewLogin', 'viewTasks'])
     $(v).classList.toggle('hidden', v !== name);
   $('listSelect').classList.toggle('hidden', name !== 'viewTasks');
+  $('btnLists').classList.toggle('hidden', name !== 'viewTasks');
   $('btnCompleted').classList.toggle('hidden', name !== 'viewTasks');
 }
 
@@ -133,11 +134,19 @@ function taskEl(t) {
     }, 220); // 더블클릭(수정)과 구분
   };
 
-  if (t.notes) {
+  const { start, text: noteText } = splitNotes(t.notes);
+  if (noteText) {
     const n = document.createElement('div');
     n.className = 'notes';
-    n.textContent = t.notes;
+    n.textContent = noteText;
     body.appendChild(n);
+  }
+  if (start && t.status !== 'completed') {
+    const s = document.createElement('span');
+    s.className = 'due start';
+    const [, sm, sd] = start.split('-').map(Number);
+    s.textContent = '▶ ' + sm + '/' + sd + ' 시작';
+    body.appendChild(s);
   }
   const di = t.status !== 'completed' && dueInfo(t.due);
   if (di) {
@@ -383,16 +392,47 @@ async function removeTask(t) {
   await mutate(() => call(window.gt.remove(listId, t.id)));
 }
 
+// ---------- 시작일 (Google Tasks API에는 시작일 칸이 없어서 세부정보 맨 앞 "[시작일 YYYY-MM-DD]"로 저장) ----------
+const START_RE = /^\[시작일 (\d{4}-\d{2}-\d{2})\]\n?/;
+function splitNotes(n) {
+  const m = START_RE.exec(n || '');
+  return m ? { start: m[1], text: (n || '').slice(m[0].length) } : { start: '', text: n || '' };
+}
+const joinNotes = (start, text) => (start ? '[시작일 ' + start + ']' + (text ? '\n' : '') : '') + text;
+const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+
 // ---------- 할 일 작성·수정 팝업 ----------
 let modalTask = null; // null이면 새로 추가, 아니면 수정할 할 일
+function fillSelect(sel, items, value) {
+  sel.replaceChildren(
+    ...items.map(([v, label]) => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = label;
+      return o;
+    })
+  );
+  sel.value = value;
+}
+function fillParents() {
+  // 상위 할 일은 같은 목록의 (하위가 아닌) 진행 중 할 일 중에서 고름 — 새로 만들 때만
+  const same = $('mList').value === state.listId && !modalTask;
+  $('mParentRow').classList.toggle('hidden', !same);
+  const tops = state.tasks.filter((t) => t.status !== 'completed' && !t.parent && !t._tmp);
+  fillSelect($('mParent'), [['', '없음 (일반 할 일)'], ...tops.map((t) => [t.id, t.title || '(제목 없음)'])], '');
+}
 function openTaskModal(t) {
   if (t?._tmp) return; // 아직 저장 중
   closeCtx();
   modalTask = t || null;
-  $('mHead').textContent = t ? '할 일 수정' : '할 일 추가';
+  $('mHead').textContent = t ? '할 일 수정' : '새 할 일';
+  const { start, text } = splitNotes(t?.notes);
   $('mTitle').value = t?.title || '';
-  $('mNotes').value = t?.notes || '';
+  $('mNotes').value = text;
+  $('mStart').value = start;
   $('mDue').value = t?.due ? t.due.slice(0, 10) : '';
+  fillSelect($('mList'), state.lists.map((l) => [l.id, l.title]), state.listId);
+  fillParents();
   $('taskModal').classList.remove('hidden');
   $('mTitle').focus();
   $('mTitle').select();
@@ -408,8 +448,17 @@ $('addTitle').onkeydown = (e) => {
     if (state.listId) openTaskModal(null);
   }
 };
+$('mList').onchange = fillParents;
 $('mCancel').onclick = closeTaskModal;
+$('mStartClear').onclick = () => ($('mStart').value = '');
 $('mDueClear').onclick = () => ($('mDue').value = '');
+$('mQuick').onclick = (e) => {
+  const n = e.target.closest('button')?.dataset.add;
+  if (n == null) return;
+  const d = new Date();
+  d.setDate(d.getDate() + Number(n));
+  $('mDue').value = ymd(d);
+};
 $('taskModal').onmousedown = (e) => {
   if (e.target === $('taskModal')) closeTaskModal(); // 바깥 클릭
 };
@@ -421,22 +470,42 @@ $('taskForm').onsubmit = async (e) => {
   e.preventDefault();
   const title = $('mTitle').value.trim();
   if (!title) return $('mTitle').focus();
-  const notes = $('mNotes').value.trim();
-  const due = $('mDue').value;
+  const f = {
+    title,
+    notes: $('mNotes').value.trim(),
+    start: $('mStart').value,
+    due: $('mDue').value,
+    listId: $('mList').value,
+    parent: $('mParentRow').classList.contains('hidden') ? '' : $('mParent').value,
+  };
+  if (f.start && f.due && f.start > f.due) {
+    setStatus('⚠ 시작일이 마감일보다 늦어요');
+    return;
+  }
   const target = modalTask;
   closeTaskModal();
-  if (target) await saveEdit(target, { title, notes, due });
-  else await addNew({ title, notes, due });
+  if (target) await saveEdit(target, f);
+  else await addNew(f);
 };
 
-async function addNew({ title, notes, due }) {
+async function addNew({ title, notes, start, due, listId: toListId, parent }) {
   if (!state.listId) return;
   const task = { title };
-  if (notes) task.notes = notes;
+  const n = joinNotes(start, notes);
+  if (n) task.notes = n;
   if (due) task.due = due + 'T00:00:00.000Z';
+  const listId = toListId || state.listId;
+  if (listId !== state.listId) {
+    // 다른 목록에 만들기: 화면은 그대로 두고 저장만
+    await mutate(async () => {
+      await call(window.gt.add(listId, task));
+      setStatus('「' + (state.lists.find((l) => l.id === listId)?.title || '') + '」 목록에 추가했어요');
+    });
+    return;
+  }
+  if (parent) task.parent = parent;
   // 저장을 기다리지 않고 바로 화면에 보여 줌 (Google처럼 맨 위에)
   const tmp = { ...task, id: 'tmp-' + Date.now(), status: 'needsAction', position: '', _tmp: true };
-  const listId = state.listId;
   state.tasks.push(tmp);
   render();
   await mutate(async () => {
@@ -450,35 +519,28 @@ async function addNew({ title, notes, due }) {
   });
 }
 
-async function saveEdit(t, { title, notes, due }) {
+async function saveEdit(t, { title, notes, start, due, listId: toListId }) {
   const dueIso = due ? due + 'T00:00:00.000Z' : null;
-  const same = title === (t.title || '') && notes === (t.notes || '') && dueIso === (t.due ? t.due.slice(0, 10) + 'T00:00:00.000Z' : null);
+  const fullNotes = joinNotes(start, notes);
+  const moving = toListId && toListId !== state.listId;
+  const same = !moving && title === (t.title || '') && fullNotes === (t.notes || '') &&
+    dueIso === (t.due ? t.due.slice(0, 10) + 'T00:00:00.000Z' : null);
   if (same) return;
   t.title = title;
-  t.notes = notes || undefined;
+  t.notes = fullNotes || undefined;
   if (dueIso) t.due = dueIso;
   else delete t.due;
+  if (moving) return moveTask(t, state.lists.find((l) => l.id === toListId)); // 바뀐 내용 그대로 새 목록으로
   render();
   const listId = state.listId;
-  await mutate(() => call(window.gt.update(listId, t.id, { title, notes: notes || null, due: dueIso })));
+  await mutate(() => call(window.gt.update(listId, t.id, { title, notes: fullNotes || null, due: dueIso })));
 }
 
-// ---------- 오른쪽 클릭 메뉴 (수정 · 완료 · 다른 목록으로 이동 · 삭제) ----------
+// ---------- 오른쪽 클릭 메뉴 ----------
 function closeCtx() {
   $('ctxMenu').classList.add('hidden');
 }
-function showCtx(x, y, t) {
-  if (t._tmp) return;
-  const items = [
-    { label: '✎ 수정', run: () => openTaskModal(t) },
-    { label: t.status === 'completed' ? '↩ 미완료로 표시' : '✓ 완료로 표시', run: () => toggleComplete(t) },
-  ];
-  const others = state.lists.filter((l) => l.id !== state.listId);
-  if (others.length) {
-    items.push({ label: '📂 다른 목록으로 옮기기', head: true });
-    for (const l of others) items.push({ label: l.title, sub: true, run: () => moveTask(t, l) });
-  }
-  items.push({ label: '🗑 삭제', danger: true, run: () => removeTask(t) });
+function showMenu(x, y, items) {
   const menu = $('ctxMenu');
   menu.replaceChildren(
     ...items.map((it) => {
@@ -494,13 +556,27 @@ function showCtx(x, y, t) {
   menu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
   menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
 }
+function showCtx(x, y, t) {
+  if (t._tmp) return;
+  const items = [
+    { label: '✎ 수정', run: () => openTaskModal(t) },
+    { label: t.status === 'completed' ? '↩ 미완료로 표시' : '✓ 완료로 표시', run: () => toggleComplete(t) },
+  ];
+  const others = state.lists.filter((l) => l.id !== state.listId);
+  if (others.length) {
+    items.push({ label: '📂 다른 목록으로 옮기기', head: true });
+    for (const l of others) items.push({ label: l.title, sub: true, run: () => moveTask(t, l) });
+  }
+  items.push({ label: '🗑 삭제', danger: true, run: () => removeTask(t) });
+  showMenu(x, y, items);
+}
 document.addEventListener('mousedown', (e) => { if (!e.target.closest?.('#ctxMenu')) closeCtx(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtx(); });
 window.addEventListener('blur', closeCtx);
 $('taskList').addEventListener('scroll', closeCtx);
 
 async function moveTask(t, toList) {
-  if (t._tmp || toList.id === state.listId) return;
+  if (!toList || t._tmp || toList.id === state.listId) return;
   const fromId = state.listId;
   const children = state.tasks.filter((x) => x.parent === t.id);
   state.tasks = state.tasks.filter((x) => x.id !== t.id && x.parent !== t.id);
@@ -518,6 +594,71 @@ async function moveTask(t, toList) {
     setStatus('「' + toList.title + '」 목록으로 옮겼어요');
   });
 }
+
+// ---------- 목록(상단 탭) 만들기·이름 바꾸기·삭제 ----------
+let listModalMode = null; // 'add' | 'rename'
+function openListModal(mode) {
+  listModalMode = mode;
+  $('lHead').textContent = mode === 'add' ? '새 목록 만들기' : '목록 이름 바꾸기';
+  $('lName').value = mode === 'rename' ? state.lists.find((l) => l.id === state.listId)?.title || '' : '';
+  $('listModal').classList.remove('hidden');
+  $('lName').focus();
+  $('lName').select();
+}
+function closeListModal() {
+  $('listModal').classList.add('hidden');
+  listModalMode = null;
+}
+$('lCancel').onclick = closeListModal;
+$('listModal').onmousedown = (e) => {
+  if (e.target === $('listModal')) closeListModal();
+};
+$('listModal').onkeydown = (e) => {
+  if (e.key === 'Escape') closeListModal();
+};
+$('listForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $('lName').value.trim();
+  if (!name) return $('lName').focus();
+  const mode = listModalMode;
+  closeListModal();
+  try {
+    if (mode === 'add') {
+      const l = await call(window.gt.addList(name));
+      state.listId = l.id;
+      window.gt.setSetting('listId', state.listId);
+      state.tasks = [];
+    } else {
+      await call(window.gt.renameList(state.listId, name));
+    }
+    listsAt = 0;
+    await refreshAll();
+    setStatus(mode === 'add' ? '「' + name + '」 목록을 만들었어요' : '이름을 바꿨어요');
+  } catch {}
+};
+async function deleteCurrentList() {
+  const l = state.lists.find((x) => x.id === state.listId);
+  if (!l) return;
+  if (!confirm('「' + l.title + '」 목록을 삭제할까요?\n목록 안의 할 일이 모두 지워져요.')) return;
+  try {
+    await call(window.gt.deleteList(l.id));
+    state.listId = state.lists.find((x) => x.id !== l.id)?.id || null;
+    window.gt.setSetting('listId', state.listId);
+    state.tasks = cachedTasks(state.listId) || [];
+    listsAt = 0;
+    await refreshAll();
+    setStatus('「' + l.title + '」 목록을 삭제했어요');
+  } catch {}
+}
+$('btnLists').onclick = (e) => {
+  e.stopPropagation();
+  const r = $('btnLists').getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    { label: '＋ 새 목록 만들기', run: () => openListModal('add') },
+    { label: '✎ 이 목록 이름 바꾸기', run: () => openListModal('rename') },
+    { label: '🗑 이 목록 삭제', danger: true, run: deleteCurrentList },
+  ]);
+};
 
 $('listSelect').onchange = async (e) => {
   state.listId = e.target.value;

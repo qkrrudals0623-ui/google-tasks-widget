@@ -236,3 +236,20 @@ html[data-theme="light"] .msg-form select option { background: #fff; color: #202
 .ctx li.head:hover { background: none; }
 .ctx li.sub { padding-left: 22px; }
 .ctx li.danger { color: #f28b82; }
+
+/* 할 일 팝업(구글 할 일 느낌): 큰 제목칸 + 아이콘 줄 */
+.modal-box { gap: 6px; padding: 14px; }
+.m-title { font-size: 15px !important; font-weight: 700; background: transparent !important; border: 0 !important; border-bottom: 2px solid rgba(255, 255, 255, 0.18) !important; border-radius: 0 !important; padding: 6px 2px !important; }
+.m-title:focus { border-bottom-color: #8ab4f8 !important; }
+.mrow { display: flex; align-items: flex-start; gap: 10px; }
+.mrow.hidden { display: none; }
+.mi { width: 20px; flex: none; text-align: center; padding-top: 6px; opacity: 0.75; }
+.mrow textarea { flex: 1; min-width: 0; }
+.mf { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ml { width: 44px; flex: none; font-size: 12px; opacity: 0.7; }
+.mf select { flex: 1; min-width: 0; width: auto; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; color: inherit; padding: 5px 6px; font-size: 12px; outline: none; }
+.mf select option { background: #2b2b2b; color: #ececec; }
+.mquick .mf { gap: 6px; }
+.mquick button { background: rgba(255, 255, 255, 0.08); border: 0; color: inherit; border-radius: 12px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.mquick button:hover { background: rgba(255, 255, 255, 0.16); }
+.due.start { margin-left: 4px; }

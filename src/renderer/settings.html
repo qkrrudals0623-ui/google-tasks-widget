@@ -51,6 +51,10 @@
           <span id="updStatus" class="muted">현재 버전</span>
           <button id="btnCheckUpdate" class="link right" type="button">업데이트 확인</button>
         </div>
+        <div class="row static">
+          <span class="muted">이번 버전에서 바뀐 점</span>
+          <button id="btnWhatsNew" class="link right" type="button">보기</button>
+        </div>
       </div>
     </section>
 
@@ -133,7 +137,35 @@
       <div class="group">
         <div class="head">명렬표</div>
         <label class="row"><input type="checkbox" id="optRoster" /> <span>명렬표 위젯 켜기</span></label>
-        <div class="muted help">명단은 이 PC에만 저장돼요. 명단 고치기·엑셀 양식은 명렬표 창의 ✎ 버튼에서 해요.</div>
+        <div class="muted help">명단은 이 PC에만 저장돼요.</div>
+      </div>
+      <div class="group">
+        <div class="head">명단 고치기</div>
+        <label class="field-label" for="rTitle">반 이름</label>
+        <input id="rTitle" type="text" placeholder="예: 3학년 8반" autocomplete="off" />
+        <div class="r-head">
+          <span class="field-label">명단 <span id="rCount" class="muted"></span></span>
+          <button id="rAddRow" class="link" type="button">+ 한 명 추가</button>
+        </div>
+        <ul id="rRows" class="r-rows"></ul>
+        <details id="rPasteDetails" class="paste">
+          <summary>📋 엑셀·나이스에서 붙여넣기</summary>
+          <div class="paste-body">
+            <textarea id="rPasteBox" rows="5" spellcheck="false"
+              placeholder="엑셀이나 나이스에서 학번·이름 칸을 복사해 여기에 붙여넣으세요.&#10;예)&#10;3801	홍길동&#10;3802	김철수"></textarea>
+            <div class="msg-actions">
+              <button id="rTemplate" class="link" type="button">📥 엑셀 양식 받기</button>
+              <span id="rParseMsg" class="muted"></span>
+              <button id="rApplyPaste" class="primary small" type="button">명단에 넣기</button>
+            </div>
+            <label class="muted"><input type="checkbox" id="rPasteReplace" /> 기존 명단을 지우고 새로 넣기</label>
+          </div>
+        </details>
+        <div class="msg-actions">
+          <button id="rSave" class="primary" type="button">저장</button>
+          <button id="rReload" class="link" type="button">되돌리기</button>
+          <span id="rMsg" class="muted"></span>
+        </div>
       </div>
     </section>
 
@@ -173,6 +205,14 @@
             <input type="checkbox" id="optMsgAuto" />
             <span>2시간마다 자동으로 분류 <span class="muted">(평일 8~19시, 새 쪽지가 있을 때만)</span></span>
           </label>
+          <label class="row">
+            <input type="checkbox" id="optMsgClean" />
+            <span>분류가 끝난 쪽지는 한 달이 지나면 자동 정리 <span class="muted">(용량 절약, 하루 한 번)</span></span>
+          </label>
+          <div class="msg-actions">
+            <button id="btnMsgClean" class="link" type="button">🧹 지금 정리하기</button>
+            <span id="msgCleanInfo" class="muted"></span>
+          </div>
           <div class="msg-actions">
             <button id="btnMsgRunAI" class="primary" type="button">▶ 지금 분류하기</button>
             <button id="btnMsgFolder" class="link" type="button">수집 폴더 열기</button>
