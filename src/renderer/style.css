@@ -206,3 +206,6 @@ button.primary.small { padding: 4px 10px; font-size: 12px; }
 button.primary:disabled { opacity: 0.6; cursor: default; }
 .msg-form textarea[readonly] { opacity: 0.75; cursor: default; }
 .msg-form select { cursor: pointer; }
+/* 설정 화면 드롭다운(컴시간 교사 고르기 등) 펼친 목록도 테마를 따르게 */
+.msg-form select option { background: #2b2b2b; color: #ececec; }
+html[data-theme="light"] .msg-form select option { background: #fff; color: #202124; }

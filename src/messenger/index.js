@@ -8,8 +8,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-// 할 일이 있는 쪽지(action_required)는 영역과 상관없이 '내가 할 일'로, 단순 안내는 영역별 목록으로
-const TODO_LIST = '내가 할 일';
+// 새 목록(탭)을 만들지 않고 Google Tasks 기본 목록('내 할 일 목록')에 넣는다. '@default'는 API가 기본 목록을 가리키는 이름.
+const TODO_LIST = '@default';
 const AREA_LIST = {
   '담임': '담임·학급',
   '수업': '수업·교과',
@@ -19,15 +19,15 @@ const AREA_LIST = {
   '공문': '공문',
   '기타': '기타',
 };
-const LISTS = [TODO_LIST, '담임·학급', '수업·교과', '출결', '연수', '공문', '기타'];
+const LISTS = ['내가 할 일', '담임·학급', '수업·교과', '출결', '연수', '공문', '기타'];
 const DEFAULT_LIST = '기타';
 // 예전 규칙의 목록 → 영역 (예전 형식 summary JSON 호환). 예전 목록에 이미 들어간 할 일은 옮기지 않는다.
 const OLD_LIST_AREA = { '메신저 쪽지': '기타', '들어야 할 연수': '연수·필수', '연수 안내': '연수·신청', '공문': '공문' };
 
 const areaOf = (it) => (AREA_LIST[it.area] ? it.area : OLD_LIST_AREA[it.list] || '기타');
 const isTodo = (it) => it.action_required !== false;
-// 분류된 쪽지는 모두 '내가 할 일' 목록 한 곳에 넣는다 (영역은 제목 앞 [영역] 표시로 구분).
-// 예전 영역별 목록(AREA_LIST)에 들어간 항목은 sync()가 '내가 할 일'로 옮긴다.
+// 분류된 쪽지는 모두 기본 목록 한 곳에 넣는다 (영역은 제목 앞 [영역] 표시로 구분).
+// 예전 영역별 목록(AREA_LIST)에 들어간 항목은 sync()가 기본 목록으로 옮긴다. (예전에 만든 '내가 할 일' 목록의 항목도 같이)
 const listOf = () => TODO_LIST;
 // 일반 대화·잡담 등 업무와 무관한 쪽지는 Tasks에 넣지 않는다
 const isSkipped = (it) => it.relevance === 'not_me' || it.relevance === 'chat';
@@ -342,7 +342,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - \`공문\`: 공문 공람·접수·배부 안내, 회신·보고·제출 요청, 문서번호가 적힌 쪽지. notes에 공문 제목, 보낸 부서, 할 일, 회신 기한.
 - \`기타\`: 그 밖의 모든 쪽지.
 - 여러 영역에 걸치면 우선순위: 연수 → 출결 → 담임 → 수업 → 공문 → 기타. (연수 내용이면 공문으로 왔어도 연수) 애매하면 \`기타\`.
-- 분류된 쪽지(\`mine\`)는 모두 Google Tasks의 \`내가 할 일\` 목록 한 곳에 들어갑니다. 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
+- 분류된 쪽지(\`mine\`)는 모두 Google Tasks의 기본 목록(\`내 할 일 목록\`) 한 곳에 들어갑니다. 새 목록을 만들지 않습니다. 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
 
 ## JSON 형식
 \`\`\`json
@@ -447,7 +447,9 @@ async function sync(dir, api) {
     const lists = await api.listTaskLists();
     const listId = {};
     for (const l of lists) listId[l.title] = l.id;
+    listId[TODO_LIST] = '@default';
     const ensure = async (name) => {
+      if (name === TODO_LIST) return '@default';
       if (!listId[name]) listId[name] = (await api.addTaskList(name)).id;
       return listId[name];
     };
