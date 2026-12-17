@@ -530,6 +530,7 @@ $('btnMenu').onclick = (e) => {
   $('menu').classList.toggle('hidden');
 };
 $('menu').onclick = (e) => e.stopPropagation();
+$('btnOpenSettings').onclick = () => { $('menu').classList.add('hidden'); window.gt.openSettings('calendar'); };
 document.addEventListener('click', () => $('menu').classList.add('hidden'));
 $('optNeis').onchange = (e) => {
   state.settings.showNeis = e.target.checked;

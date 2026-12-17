@@ -144,6 +144,7 @@ function renderPin(on) {
   $('btnPin').title = pinned ? '고정 해제' : '항상 위에 고정';
 }
 $('btnPin').onclick = () => window.gt.setPinned(!pinned);
+$('btnSettings').onclick = () => window.gt.openSettings('timetable');
 window.gt.onPinChanged(renderPin);
 
 $('btnClose').onclick = () => window.gt.ttClose(id);

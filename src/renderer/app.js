@@ -11,20 +11,10 @@ const state = {
   busy: false,
 };
 
-let currentView = null;
-let viewBeforeSettings = null;
 function showView(name) {
-  // 설정 화면을 보고 있는 동안 다른 화면 전환은 기억만 해 두었다가 닫을 때 적용
-  if (currentView === 'viewSettings' && name !== 'viewSettings') {
-    viewBeforeSettings = name;
-    return;
-  }
-  currentView = name;
-  for (const v of ['viewSetup', 'viewLogin', 'viewTasks', 'viewSettings'])
+  for (const v of ['viewSetup', 'viewLogin', 'viewTasks'])
     $(v).classList.toggle('hidden', v !== name);
   $('listSelect').classList.toggle('hidden', name !== 'viewTasks');
-  $('settingsTitle').classList.toggle('hidden', name !== 'viewSettings');
-  $('btnSettings').classList.toggle('on', name === 'viewSettings');
   $('btnCompleted').classList.toggle('hidden', name !== 'viewTasks');
 }
 
@@ -120,16 +110,18 @@ function taskEl(t) {
 
   const body = document.createElement('div');
   body.className = 'body';
-  body.title = isOpen ? '클릭하여 접기 · 더블클릭하여 제목 수정' : '클릭하여 전체 보기 · 더블클릭하여 제목 수정';
+  body.title = isOpen ? '클릭하여 접기 · 더블클릭하여 수정 · 오른쪽 클릭 메뉴' : '클릭하여 전체 보기 · 더블클릭하여 수정 · 오른쪽 클릭 메뉴';
   const title = document.createElement('div');
   title.className = 'title';
   title.textContent = t.title || '(제목 없음)';
-  title.ondblclick = (e) => {
+  body.appendChild(title);
+  body.ondblclick = (e) => {
+    if (e.target.closest('input,textarea')) return;
     e.stopPropagation();
     clearTimeout(clickTimer);
-    startEdit(t, title);
+    window.getSelection().removeAllRanges();
+    openTaskModal(t);
   };
-  body.appendChild(title);
   body.onclick = (e) => {
     if (e.target.closest('input')) return;
     if (window.getSelection().toString()) return; // 텍스트 드래그 선택 중이면 무시
@@ -172,6 +164,10 @@ function taskEl(t) {
   del.onclick = () => removeTask(t);
 
   li.append(check, body, del);
+  li.oncontextmenu = (e) => {
+    e.preventDefault();
+    showCtx(e.clientX, e.clientY, t);
+  };
   return li;
 }
 
@@ -378,33 +374,6 @@ async function toggleComplete(t) {
   });
 }
 
-function startEdit(t, titleEl) {
-  if (t._tmp) return;
-  const input = document.createElement('input');
-  input.className = 'title-edit';
-  input.value = t.title || '';
-  titleEl.replaceWith(input);
-  input.focus();
-  input.select();
-  let done = false;
-  const finish = async (save) => {
-    if (done) return;
-    done = true;
-    const v = input.value.trim();
-    if (save && v && v !== t.title) {
-      t.title = v;
-      render();
-      const listId = state.listId;
-      await mutate(() => call(window.gt.update(listId, t.id, { title: v })));
-    } else render();
-  };
-  input.onkeydown = (e) => {
-    if (e.key === 'Enter') finish(true);
-    if (e.key === 'Escape') finish(false);
-  };
-  input.onblur = () => finish(true);
-}
-
 async function removeTask(t) {
   if (t._tmp) return;
   if (!confirm(`"${t.title}" 할 일을 삭제할까요?`)) return;
@@ -414,14 +383,57 @@ async function removeTask(t) {
   await mutate(() => call(window.gt.remove(listId, t.id)));
 }
 
-$('addForm').onsubmit = async (e) => {
+// ---------- 할 일 작성·수정 팝업 ----------
+let modalTask = null; // null이면 새로 추가, 아니면 수정할 할 일
+function openTaskModal(t) {
+  if (t?._tmp) return; // 아직 저장 중
+  closeCtx();
+  modalTask = t || null;
+  $('mHead').textContent = t ? '할 일 수정' : '할 일 추가';
+  $('mTitle').value = t?.title || '';
+  $('mNotes').value = t?.notes || '';
+  $('mDue').value = t?.due ? t.due.slice(0, 10) : '';
+  $('taskModal').classList.remove('hidden');
+  $('mTitle').focus();
+  $('mTitle').select();
+}
+function closeTaskModal() {
+  $('taskModal').classList.add('hidden');
+  modalTask = null;
+}
+$('addTitle').onclick = () => state.listId && openTaskModal(null);
+$('addTitle').onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (state.listId) openTaskModal(null);
+  }
+};
+$('mCancel').onclick = closeTaskModal;
+$('mDueClear').onclick = () => ($('mDue').value = '');
+$('taskModal').onmousedown = (e) => {
+  if (e.target === $('taskModal')) closeTaskModal(); // 바깥 클릭
+};
+$('taskModal').onkeydown = (e) => {
+  if (e.key === 'Escape') closeTaskModal();
+  if (e.key === 'Enter' && e.ctrlKey) $('taskForm').requestSubmit();
+};
+$('taskForm').onsubmit = async (e) => {
   e.preventDefault();
-  const title = $('addTitle').value.trim();
-  if (!title || !state.listId) return;
+  const title = $('mTitle').value.trim();
+  if (!title) return $('mTitle').focus();
+  const notes = $('mNotes').value.trim();
+  const due = $('mDue').value;
+  const target = modalTask;
+  closeTaskModal();
+  if (target) await saveEdit(target, { title, notes, due });
+  else await addNew({ title, notes, due });
+};
+
+async function addNew({ title, notes, due }) {
+  if (!state.listId) return;
   const task = { title };
-  if ($('addDue').value) task.due = $('addDue').value + 'T00:00:00.000Z';
-  $('addTitle').value = '';
-  $('addDue').value = '';
+  if (notes) task.notes = notes;
+  if (due) task.due = due + 'T00:00:00.000Z';
   // 저장을 기다리지 않고 바로 화면에 보여 줌 (Google처럼 맨 위에)
   const tmp = { ...task, id: 'tmp-' + Date.now(), status: 'needsAction', position: '', _tmp: true };
   const listId = state.listId;
@@ -436,10 +448,76 @@ $('addForm').onsubmit = async (e) => {
       if (listId === state.listId) render();
     }
   });
-};
-$('addDue').onkeydown = (e) => {
-  if (e.key === 'Enter') $('addForm').requestSubmit();
-};
+}
+
+async function saveEdit(t, { title, notes, due }) {
+  const dueIso = due ? due + 'T00:00:00.000Z' : null;
+  const same = title === (t.title || '') && notes === (t.notes || '') && dueIso === (t.due ? t.due.slice(0, 10) + 'T00:00:00.000Z' : null);
+  if (same) return;
+  t.title = title;
+  t.notes = notes || undefined;
+  if (dueIso) t.due = dueIso;
+  else delete t.due;
+  render();
+  const listId = state.listId;
+  await mutate(() => call(window.gt.update(listId, t.id, { title, notes: notes || null, due: dueIso })));
+}
+
+// ---------- 오른쪽 클릭 메뉴 (수정 · 완료 · 다른 목록으로 이동 · 삭제) ----------
+function closeCtx() {
+  $('ctxMenu').classList.add('hidden');
+}
+function showCtx(x, y, t) {
+  if (t._tmp) return;
+  const items = [
+    { label: '✎ 수정', run: () => openTaskModal(t) },
+    { label: t.status === 'completed' ? '↩ 미완료로 표시' : '✓ 완료로 표시', run: () => toggleComplete(t) },
+  ];
+  const others = state.lists.filter((l) => l.id !== state.listId);
+  if (others.length) {
+    items.push({ label: '📂 다른 목록으로 옮기기', head: true });
+    for (const l of others) items.push({ label: l.title, sub: true, run: () => moveTask(t, l) });
+  }
+  items.push({ label: '🗑 삭제', danger: true, run: () => removeTask(t) });
+  const menu = $('ctxMenu');
+  menu.replaceChildren(
+    ...items.map((it) => {
+      const li = document.createElement('li');
+      li.textContent = it.label;
+      li.className = (it.head ? 'head ' : '') + (it.sub ? 'sub ' : '') + (it.danger ? 'danger' : '');
+      if (it.run) li.onclick = () => { closeCtx(); it.run(); };
+      return li;
+    })
+  );
+  menu.classList.remove('hidden');
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
+}
+document.addEventListener('mousedown', (e) => { if (!e.target.closest?.('#ctxMenu')) closeCtx(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtx(); });
+window.addEventListener('blur', closeCtx);
+$('taskList').addEventListener('scroll', closeCtx);
+
+async function moveTask(t, toList) {
+  if (t._tmp || toList.id === state.listId) return;
+  const fromId = state.listId;
+  const children = state.tasks.filter((x) => x.parent === t.id);
+  state.tasks = state.tasks.filter((x) => x.id !== t.id && x.parent !== t.id);
+  render();
+  await mutate(async () => {
+    // 새 목록에 먼저 만든 뒤 원래 것을 지움 (실패해도 할 일이 사라지지 않게)
+    for (const x of [t, ...children]) {
+      const task = { title: x.title || '' };
+      if (x.notes) task.notes = x.notes;
+      if (x.due) task.due = x.due;
+      if (x.status === 'completed') task.status = 'completed';
+      await call(window.gt.add(toList.id, task));
+      await call(window.gt.remove(fromId, x.id));
+    }
+    setStatus('「' + toList.title + '」 목록으로 옮겼어요');
+  });
+}
 
 $('listSelect').onchange = async (e) => {
   state.listId = e.target.value;
@@ -507,291 +585,8 @@ window.gt.onUpdateReady(showUpdate);
 window.gt.updateState().then((r) => r.ok && showUpdate(r.data));
 
 $('btnRefresh').onclick = () => { state.busy = false; retryCount = 0; refreshAll(); };
-// ---------- settings ----------
-async function renderSettings() {
-  const r = await window.gt.prefs();
-  if (!r.ok) return;
-  const p = r.data;
-  $('optMeal').checked = p.mealOn;
-  $('optCalendar').checked = p.calOn;
-  $('optRoster').checked = p.rosterOn;
-  $('optTimetable').checked = p.ttOn;
-  $('optPin').checked = p.alwaysOnTop;
-  $('optAutoStart').checked = p.autoStart;
-  $('optOpacity').value = Math.round(p.opacity * 100);
-  $('opacityVal').textContent = Math.round(p.opacity * 100) + '%';
-  for (const b of $('themeSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.theme === p.theme);
-  $('appVersion').textContent = 'v' + p.version;
-  const f = await window.gt.fonts();
-  if (f.ok) {
-    $('optFont').replaceChildren(
-      ...f.data.list.map(({ key, label }) => {
-        const o = document.createElement('option');
-        o.value = key;
-        o.textContent = label;
-        return o;
-      })
-    );
-    $('optFont').value = f.data.current;
-  }
-  loadMsg();
-  const u = await window.gt.updateStatus();
-  if (u.ok) renderUpdate(u.data);
-}
-
-function openSettings() {
-  if (currentView === 'viewSettings') return;
-  viewBeforeSettings = currentView;
-  showView('viewSettings');
-  renderSettings();
-}
-function closeSettings() {
-  if (currentView !== 'viewSettings') return;
-  currentView = null;
-  showView(viewBeforeSettings || 'viewTasks');
-  if (viewBeforeSettings === 'viewTasks') refreshAll(true);
-}
-
-$('btnSettings').onclick = () => (currentView === 'viewSettings' ? closeSettings() : openSettings());
-$('btnCloseSettings').onclick = closeSettings;
-$('optMeal').onchange = (e) => window.gt.setWidget('meal', e.target.checked);
-$('optCalendar').onchange = (e) => window.gt.setWidget('calendar', e.target.checked);
-$('optRoster').onchange = (e) => window.gt.setWidget('roster', e.target.checked);
-$('optTimetable').onchange = (e) => window.gt.setWidget('timetable', e.target.checked);
-$('btnAddTimetable').onclick = (e) => {
-  e.preventDefault();
-  window.gt.setWidget('timetable-add');
-};
-$('optPin').onchange = (e) => window.gt.setPinned(e.target.checked);
-$('optAutoStart').onchange = (e) => window.gt.setAutoStart(e.target.checked);
-$('optOpacity').oninput = (e) => {
-  $('opacityVal').textContent = e.target.value + '%';
-  window.gt.setOpacity(Number(e.target.value) / 100);
-};
-$('optFont').onchange = (e) => window.gt.setFont(e.target.value);
-
-// ---------- 📨 메신저 쪽지 ----------
-const MSG_FIELDS = { name: 'msgName', homeroom: 'msgHomeroom', subject: 'msgSubject', duties: 'msgDuties', classes: 'msgClasses', ttTeacher: 'msgTtTeacher', timetable: 'msgTimetable' };
-function fmtTime(iso) {
-  return iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
-}
-function renderMsg(s) {
-  if (!s) return;
-  $('optMsg').checked = s.enabled;
-  $('msgBox').classList.toggle('hidden', !s.enabled);
-  for (const b of $('msgToolSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tool === s.tool);
-  for (const [k, id] of Object.entries(MSG_FIELDS)) if (document.activeElement !== $(id)) $(id).value = s.profile?.[k] || '';
-  // AI 설치 여부
-  const names = { claude: 'Claude Code', codex: 'Codex' };
-  const has = s.cli?.[s.tool];
-  const other = s.tool === 'claude' ? 'codex' : 'claude';
-  let cliMsg;
-  if (has) cliMsg = `✅ ${names[s.tool]}가 설치되어 있어요` + (s.cli.custom?.[s.tool] ? ' (직접 고른 파일)' : '');
-  else if (s.tool === 'codex') cliMsg = s.cli?.chatgpt
-    ? '❌ ChatGPT 앱만 있고 Codex가 없어요. ChatGPT 앱과 Codex 앱은 달라요 — Microsoft Store에서 「Codex」 앱을 설치하고 로그인하세요.'
-    : '❌ Codex가 이 PC에 없어요. Microsoft Store에서 「Codex」 앱(OpenAI)을 설치하고 로그인하세요.';
-  else cliMsg = s.cli?.claudeDesktop
-    ? '❌ Claude 앱만 있고 Claude Code가 없어요. Claude 앱과 별도로 「Claude Code」를 설치하고 로그인해야 해요.'
-    : '❌ Claude Code가 이 PC에 없어요. 「Claude Code」를 설치하고 로그인하세요.';
-  if (!has && s.cli?.[other]) cliMsg += ` (${names[other]}는 설치되어 있어요)`;
-  const loggedIn = s.cli?.[s.tool + 'Login'];
-  if (has && !loggedIn) cliMsg = `⚠ ${names[s.tool]}는 설치되어 있지만 로그인이 필요해요. 「🔑 로그인하기」를 누르면 창이 열려요 — 브라우저에서 로그인한 뒤 창을 닫으세요.`;
-  const installing = s.cli?.installing === s.tool;
-  if (installing) cliMsg = `⏳ ${names[s.tool]}를 설치하는 중이에요 (1~3분)…`;
-  $('msgCliMsg').textContent = cliMsg;
-  $('btnMsgInstall').classList.toggle('hidden', !!has);
-  $('btnMsgInstall').disabled = installing;
-  $('btnMsgInstall').textContent = installing ? '⏳ 설치 중…'
-    : s.tool === 'codex' ? '⬇ Microsoft Store에서 Codex 설치' : '⬇ Claude Code 바로 설치';
-  $('btnMsgLogin').classList.toggle('hidden', !has || !!loggedIn);
-  $('btnMsgPickCli').classList.toggle('hidden', !!has && !s.cli.custom?.[s.tool]);
-  $('btnMsgPickCli').textContent = `${s.tool === 'codex' ? 'codex.exe' : 'claude.exe'} 직접 찾기…`;
-  $('btnMsgClearCli').classList.toggle('hidden', !s.cli?.custom?.[s.tool]);
-  $('optMsgAuto').checked = s.aiAuto;
-  $('btnMsgRunAI').disabled = !has || s.aiRunning;
-  $('btnMsgRunAI').textContent = s.aiRunning ? '⏳ 분류 중…' : '▶ 지금 분류하기';
-
-  const lines = [];
-  lines.push(s.running ? `🟢 수집 중 · 이번 달 ${s.count}건` : `⚪ 수집기 꺼짐 · 이번 달 ${s.count}건`);
-  if (s.aiRunning) lines.push(`🤖 ${names[s.tool]}로 분류하는 중…`);
-  else if (s.aiLast?.at) lines.push(s.aiLast.ok
-    ? `🤖 마지막 분류 ${fmtTime(s.aiLast.at)} ✅`
-    : `🤖 분류 실패 (${fmtTime(s.aiLast.at)}): ${s.aiLast.error}`);
-  if (!s.loggedIn) lines.push('⚠ Google 로그인 후에 할 일로 보낼 수 있어요');
-  const l = s.last;
-  if (l?.error) lines.push(`⚠ 보내기 실패 (${fmtTime(l.at)}): ${l.error}`);
-  else if (l?.at) lines.push(`마지막 보내기 ${fmtTime(l.at)} · 새로 ${l.added} · 수정 ${l.updated + (l.moved || 0)} · 제외 ${l.excluded}`);
-  $('msgStatus').textContent = lines.join('\n');
-  $('msgStatus').style.whiteSpace = 'pre-line';
-}
-// 컴시간 알리미 교사 목록 (처음 한 번만 채움). 없으면 고르기 칸을 숨김
-let ttTeachersLoaded = false;
-async function loadTtTeachers() {
-  if (ttTeachersLoaded) return;
-  const r = await window.gt.msgTeachers();
-  ttTeachersLoaded = true;
-  if (!r.ok || !r.data?.length) {
-    $('msgTtTeacher').classList.add('hidden');
-    return;
-  }
-  const sel = $('msgTtTeacher');
-  for (const t of [...r.data].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
-    const o = document.createElement('option');
-    o.value = String(t.id);
-    o.textContent = `📅 ${t.name} 선생님 시간표 (컴시간, 매주 자동)`;
-    sel.append(o);
-  }
-}
-function renderTtLock(s) {
-  // 교사를 골랐으면 시간표 칸은 자동(읽기 전용) — 고르기를 해제하면 직접 입력
-  const auto = !!s?.profile?.ttTeacher;
-  $('msgTimetable').readOnly = auto;
-  $('msgTimetable').title = auto ? '컴시간 시간표가 매주 자동으로 들어가요. 직접 쓰려면 위에서 "교사 고르기"를 해제하세요.' : '';
-}
-async function loadMsg(force = false) {
-  await loadTtTeachers();
-  const r = await window.gt.msgState(force);
-  if (r.ok) {
-    renderMsg(r.data);
-    renderTtLock(r.data);
-  }
-}
-// 교사를 고르면 그 선생님의 이번 주 시간표를 칸에 채움
-$('msgTtTeacher').addEventListener('change', async (e) => {
-  const id = e.target.value;
-  if (id) {
-    const r = await window.gt.msgTtText(id);
-    if (r.ok) $('msgTimetable').value = r.data;
-    else setStatus('⚠ ' + r.error, true);
-  }
-  const profile = {};
-  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
-  const r = await window.gt.msgSet({ profile });
-  if (r.ok) {
-    renderMsg(r.data);
-    renderTtLock(r.data);
-  }
-});
-$('optMsg').onchange = async (e) => {
-  const r = await window.gt.msgSet({ enabled: e.target.checked });
-  if (r.ok) renderMsg(r.data);
-};
-for (const id of Object.values(MSG_FIELDS).filter((x) => x !== 'msgTtTeacher')) {
-  $(id).onchange = async () => {
-    const profile = {};
-    for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
-    const r = await window.gt.msgSet({ profile });
-    if (r.ok) renderMsg(r.data);
-  };
-}
-$('msgToolSeg').onclick = async (e) => {
-  const tool = e.target.closest('button')?.dataset.tool;
-  if (!tool) return;
-  const r = await window.gt.msgSet({ tool });
-  if (r.ok) renderMsg(r.data);
-};
-const curTool = () => $('msgToolSeg').querySelector('button.on')?.dataset.tool || 'claude';
-$('btnMsgInstall').onclick = async () => {
-  const tool = curTool();
-  if (tool === 'claude') {
-    $('btnMsgInstall').disabled = true;
-    $('btnMsgInstall').textContent = '⏳ 설치 중…';
-  }
-  const r = await window.gt.msgOpenInstall(tool);
-  if (!r.ok) setStatus('⚠ ' + r.error, true);
-  else if (r.data?.opened === 'store') setStatus('Store에서 「설치」를 누르세요. 설치가 끝나면 이 화면으로 돌아오면 확인돼요.', true);
-  else if (r.data?.opened === 'web') setStatus('설치 안내 페이지를 열었어요. 설치 후 이 화면으로 돌아오세요.', true);
-  else if (r.data?.installed) setStatus('✅ Claude Code를 설치했어요. 이제 「🔑 로그인하기」를 눌러 주세요.', true);
-  loadMsg();
-};
-$('btnMsgLogin').onclick = async () => {
-  const r = await window.gt.msgOpenLogin(curTool());
-  setStatus(r.ok ? '로그인 창을 열었어요. 브라우저에서 로그인한 뒤 창을 닫고 이 화면으로 돌아오세요.' : '⚠ ' + r.error, true);
-};
-// 설치·로그인 하고 돌아오면 바로 다시 확인
-window.addEventListener('focus', () => {
-  if (currentView === 'viewSettings' && $('optMsg').checked) loadMsg(true);
-});
-$('btnMsgPickCli').onclick = async () => {
-  const r = await window.gt.msgPickCli();
-  if (r.ok) { renderMsg(r.data); if (r.data.cli?.custom?.[r.data.tool]) setStatus('✅ 실행 확인 완료 — 이 파일로 분류할게요'); }
-  else setStatus('⚠ ' + r.error, true);
-};
-$('btnMsgClearCli').onclick = async () => {
-  const r = await window.gt.msgPickCli(true);
-  if (r.ok) renderMsg(r.data);
-};
-$('btnMsgPrompt').onclick = async () => {
-  // 입력 중인 내 정보도 먼저 저장
-  const profile = {};
-  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
-  await window.gt.msgSet({ profile });
-  const r = await window.gt.msgCopyPrompt();
-  const tool = $('msgToolSeg').querySelector('button.on')?.textContent || 'AI';
-  setStatus(r.ok ? `프롬프트를 복사했어요. ${tool}에 붙여넣으세요.` : '⚠ ' + r.error);
-};
-$('btnMsgFolder').onclick = () => window.gt.msgOpenFolder();
-$('optMsgAuto').onchange = async (e) => {
-  const r = await window.gt.msgSet({ aiAuto: e.target.checked });
-  if (r.ok) renderMsg(r.data);
-};
-$('btnMsgRunAI').onclick = async () => {
-  const profile = {};
-  for (const [k, fid] of Object.entries(MSG_FIELDS)) profile[k] = $(fid).value.trim();
-  await window.gt.msgSet({ profile });
-  $('btnMsgRunAI').disabled = true;
-  $('btnMsgRunAI').textContent = '⏳ 분류 중…';
-  const r = await window.gt.msgRunAI();
-  if (r.ok) renderMsg(r.data);
-  else setStatus('⚠ ' + r.error);
-};
-$('btnMsgSync').onclick = async () => {
-  $('btnMsgSync').disabled = true;
-  const r = await window.gt.msgSync();
-  $('btnMsgSync').disabled = false;
-  if (r.ok) renderMsg(r.data);
-};
-window.gt.onMsgChanged(() => currentView === 'viewSettings' && loadMsg());
-$('themeSeg').onclick = (e) => {
-  const t = e.target.closest('button')?.dataset.theme;
-  if (t) window.gt.setTheme(t);
-};
-// 업데이트 확인
-let updState = { state: 'idle' };
-function renderUpdate(s) {
-  updState = s || { state: 'idle' };
-  const v = $('appVersion').textContent || '';
-  const btn = $('btnCheckUpdate');
-  const at = updState.checkedAt
-    ? ' · ' + new Date(updState.checkedAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) + ' 확인'
-    : '';
-  const text = {
-    dev: '개발용 실행 중 (설치 버전에서만 업데이트)',
-    idle: `현재 ${v}`,
-    checking: '확인 중… (최대 45초)',
-    latest: `✅ 최신 버전입니다 (${v})${at}`,
-    downloading: `새 버전 v${updState.version || ''} 받는 중… ${updState.percent || 0}%`,
-    ready: `새 버전 v${updState.version} 준비 완료`,
-    error: `⚠ 확인 실패 — ${updState.message || '인터넷 연결을 확인해 주세요'}`,
-  }[updState.state] || '';
-  $('updStatus').textContent = text;
-  $('updStatus').title = updState.state === 'error' ? updState.message || '' : '';
-  btn.textContent = updState.state === 'ready' ? '지금 업데이트' : updState.state === 'error' ? '다시 시도' : '업데이트 확인';
-  btn.disabled = ['dev', 'checking', 'downloading'].includes(updState.state);
-  btn.classList.toggle('hidden', updState.state === 'dev');
-  if (updState.state === 'ready') showUpdate(updState.version);
-}
-$('btnCheckUpdate').onclick = async () => {
-  if (updState.state === 'ready') return window.gt.installUpdate();
-  renderUpdate({ state: 'checking' });
-  const r = await window.gt.checkUpdate();
-  // 실패해도 버튼이 "확인 중"에 멈추지 않게 항상 결과 표시
-  renderUpdate(r.ok ? r.data : { state: 'error', message: r.error });
-};
-window.gt.onUpdateStatus(renderUpdate);
-
-window.gt.onPrefsChanged(() => currentView === 'viewSettings' && renderSettings());
-window.gt.onOpenSettings(openSettings);
+// ---------- 설정: 모든 위젯 공통 설정 창 (탭으로 위젯별 설정) ----------
+$('btnSettings').onclick = () => window.gt.openSettings('tasks');
 $('btnHide').onclick = () => window.gt.hide();
 $('btnRecheck').onclick = () => init();
 

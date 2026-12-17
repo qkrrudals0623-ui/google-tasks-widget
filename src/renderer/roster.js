@@ -186,6 +186,7 @@ function renderPin(on) {
   $('btnPin').title = pinned ? '고정 해제' : '항상 위에 고정';
 }
 $('btnPin').onclick = () => window.roster.setPinned(!pinned);
+$('btnSettings').onclick = () => window.gt.openSettings('roster');
 window.roster.onPinChanged(renderPin);
 
 // ---------- boot ----------

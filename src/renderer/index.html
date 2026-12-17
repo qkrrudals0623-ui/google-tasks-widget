@@ -14,7 +14,6 @@
   <div class="card">
     <header class="titlebar">
       <select id="listSelect" title="목록 선택"></select>
-      <span id="settingsTitle" class="hidden">⚙ 설정</span>
       <div class="actions">
         <button id="btnSettings" class="icon" title="설정">⚙</button>
         <button id="btnPin" class="icon" title="항상 위에 고정">📌</button>
@@ -44,8 +43,7 @@
     <!-- 할 일 -->
     <section id="viewTasks" class="view hidden">
       <form id="addForm" class="add">
-        <input id="addTitle" type="text" placeholder="+ 할 일 추가" autocomplete="off" />
-        <input id="addDue" type="date" title="마감일 (선택)" />
+        <input id="addTitle" type="text" placeholder="+ 할 일 추가" title="눌러서 제목·내용·마감일 쓰기" readonly />
         <button id="btnSort" class="icon sort" type="button">⇅</button>
       </form>
       <ul id="taskList" class="tasks"></ul>
@@ -62,110 +60,22 @@
       </div>
     </section>
 
-    <!-- 설정 -->
-    <section id="viewSettings" class="view hidden">
-      <div class="set-group">
-        <div class="set-head">위젯 관리</div>
-        <label class="set-row"><input type="checkbox" id="optMeal" /> <span>🍱 급식</span></label>
-        <label class="set-row"><input type="checkbox" id="optCalendar" /> <span>🗓 캘린더 (학사일정)</span></label>
-        <label class="set-row"><input type="checkbox" id="optRoster" /> <span>📋 명렬표</span></label>
-        <label class="set-row">
-          <input type="checkbox" id="optTimetable" /> <span>📅 시간표</span>
-          <button id="btnAddTimetable" class="link right" type="button">+ 창 추가</button>
+    <!-- 할 일 작성·수정 팝업 -->
+    <div id="taskModal" class="modal hidden">
+      <form id="taskForm" class="modal-box">
+        <div id="mHead" class="modal-head">할 일 추가</div>
+        <label>제목 <input id="mTitle" type="text" maxlength="1024" autocomplete="off" placeholder="할 일 제목" /></label>
+        <label>내용 <textarea id="mNotes" rows="4" placeholder="자세한 내용 (선택)"></textarea></label>
+        <label>마감일 <span class="muted">(연도·월·일, 선택)</span>
+          <span class="date-row"><input id="mDue" type="date" /><button id="mDueClear" class="link" type="button">지우기</button></span>
         </label>
-      </div>
-
-      <div class="set-group">
-        <div class="set-head">화면 테마</div>
-        <div class="seg" id="themeSeg">
-          <button data-theme="system" type="button">시스템</button>
-          <button data-theme="light" type="button">☀ 라이트</button>
-          <button data-theme="dark" type="button">🌙 다크</button>
+        <div class="modal-actions">
+          <button id="mCancel" class="link" type="button">취소</button>
+          <button class="primary" type="submit">저장</button>
         </div>
-      </div>
-
-      <div class="set-group">
-        <div class="set-head">글꼴</div>
-        <label class="set-row static">
-          <span>글씨체</span>
-          <select id="optFont" class="right"></select>
-        </label>
-      </div>
-
-      <div class="set-group">
-        <div class="set-head">창</div>
-        <label class="set-row">
-          <span>투명도</span>
-          <input type="range" id="optOpacity" min="20" max="100" step="5" class="right" />
-          <span id="opacityVal" class="muted"></span>
-        </label>
-        <label class="set-row"><input type="checkbox" id="optPin" /> <span>항상 위에 고정</span></label>
-        <label class="set-row"><input type="checkbox" id="optAutoStart" /> <span>Windows 시작 시 자동 실행</span></label>
-      </div>
-
-      <div class="set-group">
-        <div class="set-head">📨 메신저 쪽지 → 할 일 (아이좋아 메신저)</div>
-        <label class="set-row">
-          <input type="checkbox" id="optMsg" /> <span>쪽지 수집 켜기</span>
-        </label>
-        <div id="msgBox" class="hidden">
-          <div class="msg-status muted" id="msgStatus"></div>
-          <div class="msg-step">① 내 정보 <span class="muted">(AI가 내 업무인지 판단할 때 사용)</span></div>
-          <div class="msg-form">
-            <input id="msgName" placeholder="이름 (예: 홍길동)" />
-            <input id="msgHomeroom" placeholder="담임 (예: 3학년 8반, 없으면 비움)" />
-            <input id="msgSubject" placeholder="담당 교과 (예: 과학)" />
-            <input id="msgDuties" placeholder="담당 업무 (예: 출결 담당)" />
-            <input id="msgClasses" placeholder="수업 들어가는 반 (예: 3학년 1~8반)" />
-            <select id="msgTtTeacher" title="고르면 위젯의 컴시간 시간표가 매주 자동으로 AI에 반영돼요">
-              <option value="">📅 시간표: 컴시간에서 교사 고르기 (선택)</option>
-            </select>
-            <textarea id="msgTimetable" rows="3" placeholder="시간표 (선택, 자유롭게)"></textarea>
-          </div>
-          <div class="msg-step">② 분류할 AI <span class="muted">(이 PC에 설치된 것 중 하나)</span></div>
-          <div class="seg" id="msgToolSeg">
-            <button data-tool="claude" type="button">Claude Code</button>
-            <button data-tool="codex" type="button">Codex</button>
-          </div>
-          <div id="msgCliMsg" class="muted msg-cli"></div>
-          <div class="msg-actions msg-cli-actions">
-            <button id="btnMsgInstall" class="primary small hidden" type="button"></button>
-            <button id="btnMsgLogin" class="primary small hidden" type="button">🔑 로그인하기</button>
-            <button id="btnMsgPickCli" class="link" type="button"></button>
-            <button id="btnMsgClearCli" class="link hidden" type="button">직접 고른 파일 지우기</button>
-          </div>
-          <div class="msg-step">③ 자동 분류</div>
-          <label class="set-row">
-            <input type="checkbox" id="optMsgAuto" />
-            <span>2시간마다 자동으로 분류 <span class="muted">(평일 8~19시, 새 쪽지가 있을 때만)</span></span>
-          </label>
-          <div class="msg-actions">
-            <button id="btnMsgRunAI" class="primary" type="button">▶ 지금 분류하기</button>
-            <button id="btnMsgFolder" class="link" type="button">수집 폴더 열기</button>
-            <button id="btnMsgSync" class="link" type="button">할 일로 지금 보내기</button>
-            <button id="btnMsgPrompt" class="link" type="button">프롬프트 복사</button>
-          </div>
-          <div class="muted msg-help">
-            위젯이 AI를 창 없이 실행해 쪽지를 분류하고, 결과를 Google Tasks의
-            할 일이 있는 쪽지는 「내가 할 일」에, 단순 안내는 「담임·학급」「수업·교과」「출결」「연수」「공문」「기타」 목록에 자동으로 넣어요.
-            AI는 쪽지 폴더 안의 파일만 읽고 써요. 쪽지 내용은 이 PC, 내 Google Tasks, 내가 고른 AI에만 전달돼요.
-          </div>
-        </div>
-      </div>
-
-      <div class="set-group">
-        <div class="set-head">업데이트</div>
-        <div class="set-row static">
-          <span id="updStatus" class="muted">현재 버전</span>
-          <button id="btnCheckUpdate" class="link right" type="button">업데이트 확인</button>
-        </div>
-      </div>
-
-      <div class="set-foot muted">
-        <span id="appVersion"></span>
-        <button id="btnCloseSettings" class="primary" type="button">완료</button>
-      </div>
-    </section>
+      </form>
+    </div>
+    <ul id="ctxMenu" class="ctx hidden"></ul>
 
     <footer>
       <span id="statusMsg" class="muted"></span>

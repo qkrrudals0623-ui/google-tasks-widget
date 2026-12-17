@@ -37,16 +37,12 @@ const defaults = {
 
 // 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
 const FONTS = {
-  suite: { label: '스위트 (SUITE)', css: '"W-SUITE"' },
-  pretendard: { label: '프리텐다드', css: '"W-Pretendard"' },
-  gmarket: { label: '지마켓 산스', css: '"W-Gmarket"' },
-  paperlogy: { label: '페이퍼로지', css: '"W-Paperlogy"' },
-  scoredream: { label: '에스코어 드림', css: '"W-SCoreDream"' },
-  wanted: { label: '원티드 산스', css: '"W-WantedSans"' },
-  spoqa: { label: '스포카 한 산스 네오', css: '"W-Spoqa"' },
-  goorm: { label: '구름 산스', css: '"W-Goorm"' },
-  kakao: { label: '카카오 큰글씨', css: '"W-KakaoBig"' },
-  malgun: { label: '맑은 고딕 (Windows 기본)', css: '"Malgun Gothic"' },
+  suite: { label: '수트 (SUITE)', css: '"W-SUITE"' },
+  nanumneo: { label: '나눔스퀘어 네오', css: '"W-NanumSquareNeo"' },
+  notosans: { label: '본고딕 (Noto Sans KR)', css: '"W-NotoSans"' },
+  notoserif: { label: 'Noto Serif KR (명조)', css: '"W-NotoSerif"' },
+  nexon: { label: '넥슨 Lv.2 고딕', css: '"W-NexonLv2"' },
+  mongtori: { label: '그리운 몽토리체', css: '"W-Mongtori"' },
 };
 const fontCss = () => (FONTS[settings.font] || FONTS.suite).css;
 const mealDefaults = {
@@ -147,7 +143,7 @@ function broadcastTheme() {
 
 // 설정 화면 / 트레이 메뉴 갱신
 function prefsChanged() {
-  win?.webContents.send('prefs-changed');
+  settingsSend('prefs-changed');
   if (tray) buildTrayMenu();
 }
 
@@ -671,7 +667,7 @@ function calEventDelete(id) {
   saveCalEvents();
 }
 
-const allWindows = () => [win, mealWin, rosterWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
+const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
 function toggleWindow() {
   if (!win) return;
@@ -707,6 +703,7 @@ function makeTrayIcon() {
 function setPinned(on) {
   settings.alwaysOnTop = !!on;
   for (const w of allWindows()) {
+    if (w === settingsWin) continue; // 설정 창은 고정하지 않음
     w.setAlwaysOnTop(settings.alwaysOnTop);
     w.webContents.send('pin-changed', settings.alwaysOnTop);
   }
@@ -724,10 +721,42 @@ function setOpacity(v) {
   prefsChanged();
 }
 
-function openSettings() {
-  win?.show();
-  win?.focus();
-  win?.webContents.send('open-settings');
+// ---------- 설정 창 (모든 위젯이 같은 설정 창을 연다, 위쪽 탭으로 위젯별 설정) ----------
+let settingsWin = null;
+const SETTINGS_TABS = ['common', 'tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
+function settingsSend(channel, ...args) {
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send(channel, ...args);
+}
+function openSettings(tab = 'common') {
+  if (!SETTINGS_TABS.includes(tab)) tab = 'common';
+  if (settingsWin && !settingsWin.isDestroyed()) {
+    if (settingsWin.isMinimized()) settingsWin.restore();
+    settingsWin.show();
+    settingsWin.focus();
+    settingsSend('settings-tab', tab);
+    return;
+  }
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = Math.min(600, wa.width), h = Math.min(680, wa.height);
+  settingsWin = new BrowserWindow({
+    width: w,
+    height: h,
+    x: wa.x + Math.round((wa.width - w) / 2),
+    y: wa.y + Math.round((wa.height - h) / 2),
+    minWidth: 460,
+    minHeight: 420,
+    title: '학교 위젯 설정',
+    autoHideMenuBar: true,
+    backgroundColor: effectiveTheme() === 'dark' ? '#1e1e1e' : '#ffffff',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  settingsWin.setMenuBarVisibility(false);
+  settingsWin.loadFile(path.join(__dirname, 'renderer', 'settings.html'), { query: { tab } });
+  settingsWin.on('closed', () => (settingsWin = null));
 }
 
 // ---------- auto update (installer build only) ----------
@@ -766,7 +795,7 @@ function setupAutoUpdate() {
 let updateStatus = { state: 'idle' }; // dev | idle | checking | latest | downloading | ready | error
 function setUpdateStatus(s) {
   updateStatus = s;
-  win?.webContents.send('update-status', s);
+  settingsSend('update-status', s);
 }
 
 // 학교망에서는 GitHub 응답이 20초 넘게 걸리기도 함 → 45초까지 기다리고, 결과는 항상 알려 줌
@@ -799,7 +828,7 @@ async function checkForUpdates() {
       clearTimeout(timer);
     }
     if (updateStatus.state !== 'downloading') updateStatus = { ...updateStatus, checkedAt: Date.now() };
-    win?.webContents.send('update-status', updateStatus);
+    settingsSend('update-status', updateStatus);
     return updateStatus;
   })().finally(() => (checking = null));
   return checking;
@@ -846,7 +875,7 @@ function buildTrayMenu() {
           sendToCal('cal-refresh');
         },
       },
-      { label: '⚙ 설정', click: openSettings },
+      { label: '⚙ 설정', click: () => openSettings() },
       { type: 'separator' },
       {
         label: '🍱 급식',
@@ -1071,6 +1100,7 @@ function registerIpc() {
     saveSettings();
     for (const w of allWindows()) w.webContents.send('font-changed', fontCss());
   }));
+  ipcMain.handle('open-settings-window', wrap(async (tab) => openSettings(String(tab || 'common'))));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,
     opacity: settings.opacity,
@@ -1177,13 +1207,13 @@ function registerIpc() {
       await shell.openExternal('ms-windows-store://pdp/?PFN=OpenAI.Codex_2p2nqsd0c76g0');
       return { opened: 'store' };
     }
-    win?.webContents.send('msg-changed'); // "설치 중" 표시
+    settingsSend('msg-changed'); // "설치 중" 표시
     const r = await messenger.installClaude();
     if (!r.ok && r.error === 'NO_WINGET') {
       await shell.openExternal('https://code.claude.com/docs/en/setup');
       return { opened: 'web' };
     }
-    win?.webContents.send('msg-changed');
+    settingsSend('msg-changed');
     if (!r.ok) throw new Error('설치하지 못했어요: ' + r.error);
     return { installed: true };
   }));
@@ -1266,13 +1296,13 @@ async function runMessengerAI(manual = false) {
     if (m.aiLast?.at && now - new Date(m.aiLast.at) < 2 * 60 * 60 * 1000 - 60 * 1000) return;
     if (!sig || sig === m.aiSig) return; // 새 쪽지 없음
   }
-  win?.webContents.send('msg-changed'); // "분류 중" 표시
+  settingsSend('msg-changed'); // "분류 중" 표시
   const prompt = messenger.buildPrompt(dir, msgProfileForAI(), m.tool, true);
   const r = await messenger.runAI(m.tool, dir, prompt);
   m.aiLast = { at: new Date().toISOString(), ...r };
   if (r.ok) m.aiSig = sig;
   saveSettings();
-  win?.webContents.send('msg-changed');
+  settingsSend('msg-changed');
   if (r.ok) await syncMessenger();
 }
 
@@ -1287,7 +1317,7 @@ async function syncMessenger() {
     settings.messenger.last = { error: String(e.message || e), at: new Date().toISOString() };
   }
   saveSettings();
-  win?.webContents.send('msg-changed');
+  settingsSend('msg-changed');
 }
 
 function startMessenger() {

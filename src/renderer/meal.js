@@ -278,6 +278,7 @@ function renderPin(on) {
   $('btnPin').title = pinned ? '고정 해제' : '항상 위에 고정';
 }
 $('btnPin').onclick = () => window.meal.setPinned(!pinned);
+$('btnSettings').onclick = () => window.gt.openSettings('meal');
 window.meal.onPinChanged(renderPin);
 window.meal.onRefresh(() => state.settings.school && show(true));
 

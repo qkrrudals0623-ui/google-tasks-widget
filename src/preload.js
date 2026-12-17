@@ -56,7 +56,8 @@ contextBridge.exposeInMainWorld('gt', {
   setFont: (key) => ipcRenderer.invoke('set-font', key),
   setAutoStart: (on) => ipcRenderer.invoke('set-autostart', on),
   onPrefsChanged: (cb) => ipcRenderer.on('prefs-changed', cb),
-  onOpenSettings: (cb) => ipcRenderer.on('open-settings', cb),
+  openSettings: (tab) => ipcRenderer.invoke('open-settings-window', tab),
+  onSettingsTab: (cb) => ipcRenderer.on('settings-tab', (_e, tab) => cb(tab)),
 });
 
 // 테마: 모든 창에서 <html data-theme="dark|light"> 자동 적용
