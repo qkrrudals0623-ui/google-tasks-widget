@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('gt', {
   ttConf: (id) => ipcRenderer.invoke('tt-conf', id),
   ttSet: (id, patch) => ipcRenderer.invoke('tt-set', id, patch),
   ttOptions: () => ipcRenderer.invoke('tt-options'),
+  myTtGet: () => ipcRenderer.invoke('my-tt-get'),
+  myTtSet: (data) => ipcRenderer.invoke('my-tt-set', data),
   ttGet: (sel, weekIndex) => ipcRenderer.invoke('tt-get', sel, weekIndex),
   ttClose: (id) => ipcRenderer.send('tt-close', id),
   pinned: () => ipcRenderer.invoke('pinned'),

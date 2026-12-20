@@ -87,6 +87,21 @@
           <button id="btnAddTimetable" class="link right" type="button">+ 창 추가</button>
         </div>
       </div>
+      <div class="group">
+        <div class="head">내 시간표 (직접 입력)</div>
+        <div class="muted help">
+          컴시간 알리미가 없어도 쓸 수 있어요. 칸마다 <b>과목 학급</b>을 적으세요 (예: <b>과학 3-3</b>, 창체 3-8).
+          시간표 위젯 위쪽에서 「내 시간표」를 고르면 보이고, 쪽지 AI에게도 내 시간표로 알려 줘요.
+        </div>
+        <label class="row static"><span>하루 교시 수</span>
+          <select id="myPeriods" class="right"></select></label>
+        <table id="myGrid" class="my-grid"></table>
+        <div class="msg-actions">
+          <button id="myTtSave" class="primary" type="button">저장</button>
+          <button id="myTtClear" class="link" type="button">모두 지우기</button>
+          <span id="myTtMsg" class="muted"></span>
+        </div>
+      </div>
     </section>
 
     <!-- 급식 -->

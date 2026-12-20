@@ -74,6 +74,10 @@ button.primary:disabled, button.link:disabled { opacity: 0.5; cursor: default; }
 .msg-cli { margin: 6px 2px 0; font-size: 12px; line-height: 1.5; }
 .msg-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 0; }
 
+.my-grid { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
+.my-grid th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.my-grid td.p { width: 28px; text-align: center; color: var(--muted); font-size: 12px; }
+.my-grid input { width: 100%; padding: 6px 4px; text-align: center; font-size: 12px; }
 .foot { display: flex; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel); min-height: 34px; }
 
 /* 명렬표 편집 */

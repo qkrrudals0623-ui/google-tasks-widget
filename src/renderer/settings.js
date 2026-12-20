@@ -22,6 +22,7 @@ function showTab(tab) {
   if (tab === 'meal') renderMealTab();
   if (tab === 'calendar') renderCalTab();
   if (tab === 'roster') loadRoster();
+  if (tab === 'timetable') loadMyTt();
   if (tab === 'messenger') loadMsg(true);
 }
 $('tabs').onclick = (e) => {
@@ -176,6 +177,90 @@ $('calStyleSeg').onclick = async (e) => {
   renderCalTab();
 };
 window.cal.onSettingsChanged(renderCalTab);
+
+// ---------- 내 시간표 (컴시간 알리미 없이 직접 입력) ----------
+const MY_DAYS = ['월', '화', '수', '목', '금'];
+let myPeriods = 7;
+$('myPeriods').replaceChildren(
+  ...Array.from({ length: 10 }, (_, i) => {
+    const o = document.createElement('option');
+    o.value = String(i + 1);
+    o.textContent = i + 1 + '교시까지';
+    return o;
+  })
+);
+function readMyGrid() {
+  const cells = [];
+  for (let p = 0; p < myPeriods; p++) {
+    cells.push(MY_DAYS.map((_, d) => $('my-' + p + '-' + d)?.value || ''));
+  }
+  return cells;
+}
+function renderMyGrid(cells) {
+  const head = document.createElement('tr');
+  head.append(document.createElement('th'));
+  for (const d of MY_DAYS) {
+    const th = document.createElement('th');
+    th.textContent = d;
+    head.append(th);
+  }
+  const rows = [head];
+  for (let p = 0; p < myPeriods; p++) {
+    const tr = document.createElement('tr');
+    const no = document.createElement('td');
+    no.className = 'p';
+    no.textContent = p + 1;
+    tr.append(no);
+    for (let d = 0; d < 5; d++) {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.id = 'my-' + p + '-' + d;
+      inp.type = 'text';
+      inp.maxLength = 30;
+      inp.placeholder = '과목 학급';
+      inp.value = cells[p]?.[d] || '';
+      inp.onkeydown = (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        $('my-' + (p + 1) + '-' + d)?.focus(); // Enter → 아래 칸
+      };
+      td.append(inp);
+      tr.append(td);
+    }
+    rows.push(tr);
+  }
+  $('myGrid').replaceChildren(...rows);
+}
+async function loadMyTt() {
+  const r = await window.gt.myTtGet();
+  if (!r.ok) return;
+  myPeriods = r.data.periods;
+  $('myPeriods').value = String(myPeriods);
+  renderMyGrid(r.data.cells);
+}
+$('myPeriods').onchange = () => {
+  const cells = readMyGrid();
+  myPeriods = Number($('myPeriods').value);
+  renderMyGrid(cells);
+};
+$('myTtSave').onclick = async () => {
+  const r = await window.gt.myTtSet({ periods: myPeriods, cells: readMyGrid() });
+  $('myTtMsg').textContent = r.ok ? '✅ 저장했어요' : '⚠ ' + r.error;
+  setTimeout(() => ($('myTtMsg').textContent = ''), 4000);
+  if (r.ok) {
+    // 쪽지 AI 정보도 갱신 (내 시간표를 고른 상태면 시간표 글도 새로)
+    if ($('msgTtTeacher').value === 'my') {
+      const t = await window.gt.msgTtText('my');
+      if (t.ok) $('msgTimetable').value = t.data;
+      await window.gt.msgSet({ profile: readProfile() });
+    }
+    loadMsg();
+  }
+};
+$('myTtClear').onclick = () => {
+  if (!confirm('입력한 시간표를 모두 지울까요?')) return;
+  renderMyGrid([]);
+};
 
 // ---------- 명렬표 (명단 고치기) ----------
 let rDraft = []; // [{ no, name }]
@@ -370,12 +455,12 @@ async function loadTtTeachers() {
   if (ttTeachersLoaded) return;
   const r = await window.gt.msgTeachers();
   ttTeachersLoaded = true;
-  if (!r.ok || !r.data?.length) {
-    $('msgTtTeacher').classList.add('hidden');
-    return;
-  }
   const sel = $('msgTtTeacher');
-  for (const t of [...r.data].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
+  const mine = document.createElement('option');
+  mine.value = 'my';
+  mine.textContent = '✏ 내 시간표 (설정 > 시간표 탭에서 직접 입력한 것)';
+  sel.append(mine);
+  for (const t of [...(r.ok ? r.data : [])].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
     const o = document.createElement('option');
     o.value = String(t.id);
     o.textContent = `📅 ${t.name} 선생님 시간표 (컴시간, 매주 자동)`;

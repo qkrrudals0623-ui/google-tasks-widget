@@ -77,6 +77,11 @@ async function load(weekIndex = state.week) {
     showMsg(r.error === 'NO_COMCIGAN' ? '컴시간 알리미 데이터를 찾을 수 없습니다' : '⚠ ' + r.error);
     return;
   }
+  if (r.data.empty) {
+    showMsg('내 시간표가 비어 있어요.\n⚙ 설정 > 시간표 탭에서 입력하세요');
+    $('weekLabel').textContent = '';
+    return;
+  }
   if (weekIndex == null) state.currentWeek = r.data.week.index;
   state.week = r.data.week.index;
   state.weekIndexes = r.data.weekIndexes;
@@ -95,6 +100,11 @@ async function init() {
   }
   const sel = $('who');
   const ph = el('option', '', '— 선택 —');
+  const gM = el('optgroup');
+  gM.label = '직접 입력';
+  const mo = el('option', '', '내 시간표');
+  mo.value = 'my:me';
+  gM.append(mo);
   ph.value = '';
   const gT = el('optgroup');
   gT.label = '교사';
@@ -110,9 +120,14 @@ async function init() {
     o.value = `class:${c}`;
     gC.append(o);
   }
-  sel.replaceChildren(ph, gT, gC);
+  sel.replaceChildren(ph, gM, ...(opt.data.teachers.length ? [gT] : []), ...(opt.data.classes.length ? [gC] : []));
 
-  const c = conf.ok && conf.data;
+  let c = conf.ok && conf.data;
+  // 컴시간 알리미가 없고 아직 고른 게 없으면 내 시간표를 기본으로
+  if (!c?.mode && opt.data.noComcigan) {
+    c = { mode: 'my', target: 'me' };
+    window.gt.ttSet(id, c);
+  }
   if (c?.mode) {
     state.sel = { mode: c.mode, target: c.target };
     sel.value = `${c.mode}:${c.target}`;

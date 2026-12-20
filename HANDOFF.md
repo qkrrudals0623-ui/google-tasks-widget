@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-17, v1.18.0)
+# HANDOFF — 학교 위젯 (2026-12-17, v1.19.0)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -95,3 +95,9 @@
 - **글꼴 잘림·튀어나옴 수정**: `fonts.css`의 각 `@font-face`에 `ascent-override/descent-override/line-gap-override`를 글꼴별로 지정(한글·영문·숫자·g j p q y를 캔버스로 재서 글자가 줄 칸 안에 들어오게. 값 계산: C=(한글 윗높이-아랫깊이)/2, H=max(63, 윗높이-C+3, 아랫깊이+C+3), ascent=C+H, descent=H-C) + `html, body, input, select, button, textarea { line-height: 1.25 }`로 줄 높이를 모든 글꼴에서 같게(수트와 동일) → 칸 크기가 글꼴 때문에 변하지 않음. **새 글꼴을 넣을 때는 size-adjust와 함께 이 값도 재서 넣을 것.**
 - **아이콘**: 검정 둥근 사각형 + 흰색 필기체 U + 밑줄 서명 획(`scripts/make-icon.js`, 무채색). 사용자와 질문으로 정함(필기체·검정+흰색·글자는 U만 크게).
 - **"Made by 우라늄"**: 보이는 위젯 창 중 가장 넓은 창 하나의 오른쪽 아래에 옅게(`main.js updateCredit` 1.5초마다 계산, `preload.js showCredit`, IPC `credit`/`credit-me`). 설정 창·업데이트 팝업에는 안 나옴.
+
+## v1.19.0 (2026-12-20 배포) — 내 시간표(직접 입력)
+- 컴시간 알리미 없이도 시간표 사용: 설정 > 시간표 탭의 표(교시 1~10 × 월~금, 칸마다 "과목 학급", 첫 공백 앞이 과목·뒤가 학급)에 입력 → `settings.myTimetable {periods, cells[교시][요일]}` (main.js `myTt/myTimetableData/myTimetableText`, IPC `my-tt-get/my-tt-set`).
+- 시간표 위젯: 선택 목록에 "직접 입력 > 내 시간표"(`my:me`) 추가, `tt-options`는 알리미가 없어도 오류 대신 `{teachers:[],classes:[],noComcigan:true}`를 돌려줌(`comciganOptions()`) — 알리미가 없고 고른 게 없으면 자동으로 내 시간표 선택. 매주 같은 시간표로 이번 주만 표시(주 이동 없음).
+- 쪽지 AI 정보: 교사 고르기에 "✏ 내 시간표" 항상 표시(`ttTeacher==='my'`), `teacherTimetableText('my')`가 입력한 시간표를 글로 변환. 저장하면 선택돼 있을 때 시간표 글도 갱신.
+- 배포 때 changelog.json의 "1.19.0" 항목은 이미 써 둠(버전을 minor로 올릴 때 그대로 사용). 미확인: 실제 설치본에서 알리미가 없는 PC 동작.

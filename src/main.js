@@ -34,6 +34,7 @@ const defaults = {
   theme: 'system', // 'system' | 'light' | 'dark'
   font: 'suite', // FONTS 키
   lastSeenVersion: '', // 업데이트 안내 팝업을 마지막으로 보여 준 버전
+  myTimetable: null, // 직접 입력한 내 시간표 { periods, cells: [교시][요일(월~금)] = '과학 3-3' } (컴시간 알리미 없이 사용)
 };
 
 // 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
@@ -283,6 +284,71 @@ function setTimetableEnabled(on) {
 
 // 알리미가 시간표를 새로 받으면 (파일 수정 시각 변경) 열린 시간표 창에 알린다
 let ttStamp = '';
+// ---------- 내 시간표 (직접 입력) ----------
+const MY_DAYS = ['월', '화', '수', '목', '금'];
+function myTt() {
+  const t = settings.myTimetable;
+  const periods = Math.max(1, Math.min(10, Number(t?.periods) || 7));
+  const cells = [];
+  for (let p = 0; p < periods; p++) {
+    cells.push(MY_DAYS.map((_, d) => String(t?.cells?.[p]?.[d] ?? '').replace(/s+/g, ' ').trim().slice(0, 30)));
+  }
+  return { periods, cells };
+}
+const myTtEmpty = () => myTt().cells.every((row) => row.every((c) => !c));
+const myCell = (s) => {
+  const i = s.indexOf(' ');
+  return i < 0 ? { subject: s, sub: '' } : { subject: s.slice(0, i), sub: s.slice(i + 1).trim() };
+};
+function mondayOfThisWeek() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+const ymdStr = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+// 시간표 위젯이 컴시간 결과와 같은 모양으로 그릴 수 있게 맞춤 (매주 같은 시간표, 이번 주만)
+function myTimetableData() {
+  const { periods, cells } = myTt();
+  const mon = mondayOfThisWeek();
+  const days = MY_DAYS.map((_, i) => {
+    const d = new Date(mon);
+    d.setDate(mon.getDate() + i);
+    return { date: ymdStr(d), off: false };
+  });
+  return {
+    days,
+    periods,
+    cells: cells.map((row) => row.map((s) => (s ? [myCell(s)] : []))),
+    week: { monday: ymdStr(mon), index: 0 },
+    weekIndexes: [0],
+    empty: myTtEmpty(),
+  };
+}
+function myTimetableText() {
+  const { periods, cells } = myTt();
+  const lines = ['(내 시간표 · 직접 입력 · 매주 같은 시간표)'];
+  const classes = new Set();
+  for (let p = 0; p < periods; p++) {
+    const cols = cells[p].map((s, d) => {
+      if (s) for (const c of myCell(s).sub.split(',')) classes.add(c.trim());
+      return MY_DAYS[d] + ' ' + (s || '-');
+    });
+    lines.push((p + 1) + '교시 | ' + cols.join(' | '));
+  }
+  const cls = [...classes].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
+  if (cls.length) lines.push('가르치는 반: ' + cls.join(', '));
+  return lines.join('\n');
+}
+function comciganOptions() {
+  try {
+    return { ...comcigan.options(settings.ttDataDir), my: !myTtEmpty() };
+  } catch (e) {
+    if (String(e?.message) !== 'NO_COMCIGAN') throw e;
+    return { dir: null, teachers: [], classes: [], noComcigan: true, my: !myTtEmpty() }; // 알리미가 없어도 내 시간표는 쓸 수 있음
+  }
+}
+
 function watchTimetableFiles() {
   setInterval(() => {
     if (!ttWins.size) return;
@@ -1091,8 +1157,17 @@ function registerIpc() {
       saveSettings();
     }
   }));
-  ipcMain.handle('tt-options', wrap(async () => comcigan.options(settings.ttDataDir)));
-  ipcMain.handle('tt-get', wrap(async (sel, weekIndex) => comcigan.timetable(sel, weekIndex, settings.ttDataDir)));
+  ipcMain.handle('tt-options', wrap(async () => comciganOptions()));
+  ipcMain.handle('tt-get', wrap(async (sel, weekIndex) =>
+    sel?.mode === 'my' ? myTimetableData() : comcigan.timetable(sel, weekIndex, settings.ttDataDir)));
+  ipcMain.handle('my-tt-get', wrap(async () => myTt()));
+  ipcMain.handle('my-tt-set', wrap(async (data) => {
+    settings.myTimetable = { periods: data?.periods, cells: data?.cells };
+    settings.myTimetable = myTt(); // 다듬어서 저장
+    saveSettings();
+    for (const w of ttWins.values()) w.webContents.send('tt-changed');
+    return myTt();
+  }));
   ipcMain.on('tt-close', (_e, id) => closeTimetable(id));
   ipcMain.handle('pinned', wrap(async () => settings.alwaysOnTop));
 
@@ -1240,7 +1315,7 @@ function registerIpc() {
     clipboard.writeText(messenger.buildPrompt(msgDir(), msgProfileForAI(), settings.messenger.tool));
   }));
   // 컴시간 알리미 교사 목록 / 선택한 교사의 이번 주 시간표 글
-  ipcMain.handle('msg-teachers', wrap(async () => comcigan.options(settings.ttDataDir).teachers));
+  ipcMain.handle('msg-teachers', wrap(async () => comciganOptions().teachers));
   ipcMain.handle('msg-tt-text', wrap(async (tid) => teacherTimetableText(tid)));
   ipcMain.handle('msg-open-folder', wrap(async () => {
     const { shell } = require('electron');
@@ -1311,6 +1386,7 @@ const msgDir = () => settings.messenger.dir || path.join(app.getPath('documents'
 
 // 컴시간 알리미에서 고른 교사의 이번 주 시간표를 AI가 읽기 좋은 글로 만든다
 function teacherTimetableText(tid) {
+  if (tid === 'my') return myTimetableText();
   const opt = comcigan.options(settings.ttDataDir);
   const t = opt.teachers.find((x) => String(x.id) === String(tid));
   if (!t) throw new Error('컴시간 알리미에서 그 교사를 찾을 수 없어요');
