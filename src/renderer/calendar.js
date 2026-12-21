@@ -11,6 +11,7 @@ const state = {
   months: new Map(), // NEIS 'YYYYMM' -> { events, fetchedAt, stale, error }
   mine: [], // 내 일정
   editing: null, // 고치는 일정 (null = 새 일정)
+  gcal: null, // Google 캘린더 연동 상태 { enabled, busy, loggedIn, last }
 };
 
 // ---------- 날짜 helpers ----------
@@ -27,6 +28,7 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const daysBetween = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 const short = (s) => { const d = parse(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
 const longDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
+const timeText = (t) => (t?.start ? t.start + (t.end ? '~' + t.end : '') : ''); // "14:00~15:00"
 const isWeekend = (d) => d.getDay() === 0 || d.getDay() === 6;
 const weekStart = (d) => addDays(d, -((d.getDay() + 6) % 7)); // 주는 월요일부터
 const WD_FULL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
@@ -107,6 +109,7 @@ function itemsIn(from, to) {
       mine: true,
       color: COLORS.includes(e.color) ? e.color : 'blue',
       memo: e.memo,
+      time: e.time?.start ? e.time : null,
       ev: e,
     }))
     .filter((x) => x.start <= to && x.end >= from);
@@ -115,10 +118,50 @@ function itemsIn(from, to) {
     const raw = [...state.months.values()].flatMap((m) => m.events);
     neis = mergeNeis(raw).filter((x) => x.start <= to && x.end >= from);
   }
-  // 긴 일정 먼저, 같은 길이면 내 일정 먼저
+  // 긴 일정 먼저, 같은 길이면 하루 종일 → 시간 순, 그다음 내 일정 먼저
   return [...mine, ...neis].sort((a, b) =>
-    a.start.localeCompare(b.start) || daysBetween(b.start, b.end) - daysBetween(a.start, a.end) || b.mine - a.mine
+    a.start.localeCompare(b.start) || daysBetween(b.start, b.end) - daysBetween(a.start, a.end) ||
+    (a.time?.start || '').localeCompare(b.time?.start || '') || b.mine - a.mine
   );
+}
+
+// ---------- D-day: 내가 고른 일정 + 학사일정의 방학·시험 등 (같은 종류는 가장 가까운 하나만), 최대 3개 ----------
+const DDAY_RE = /방학|개학|졸업|종업|고사|시험|수학여행|수련회|체육대회|축제|현장체험|입학/;
+const ddayGroup = (t) => (/방학/.test(t) ? '방학' : /개학/.test(t) ? '개학' : /고사|시험/.test(t) ? '시험' : t);
+function ddayItems() {
+  const today = ymd(today0());
+  const mine = state.mine
+    .filter((e) => e.dday && (e.end || e.start).replace(/-/g, '') >= today)
+    .map((e) => ({ title: e.title, start: e.start.replace(/-/g, ''), end: (e.end || e.start).replace(/-/g, '') }))
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const auto = [];
+  if (state.settings.ddayAuto !== false && state.settings.showNeis && state.settings.school) {
+    const limit = ymd(addDays(today0(), 92));
+    const seen = new Set();
+    for (const x of mergeNeis([...state.months.values()].flatMap((m) => m.events))) {
+      if (x.start < today || x.start > limit || !DDAY_RE.test(x.title)) continue;
+      const g = ddayGroup(x.title);
+      if (seen.has(g)) continue;
+      seen.add(g);
+      auto.push({ title: x.title, start: x.start, end: x.end });
+    }
+  }
+  return [...mine.slice(0, 3), ...auto].slice(0, 3).sort((a, b) => a.start.localeCompare(b.start));
+}
+function renderDday() {
+  const bar = $('ddayBar');
+  const items = state.settings.dday === false ? [] : ddayItems();
+  bar.classList.toggle('hidden', !items.length);
+  const today = ymd(today0());
+  bar.replaceChildren(...items.map((it) => {
+    const n = daysBetween(today, it.start);
+    const b = el('button', 'dd' + (n <= 7 ? ' soon' : ''));
+    b.type = 'button';
+    b.append(el('span', 'dd-t', it.title), el('b', 'dd-n', n > 0 ? `D-${n}` : n === 0 ? 'D-DAY' : '진행 중'));
+    b.title = `${it.title} · ${short(it.start)}` + (it.end !== it.start ? ` ~ ${short(it.end)}` : '');
+    b.onclick = () => select(parse(it.start));
+    return b;
+  }));
 }
 
 // 그날이 휴일인지 (나이스 공휴일·휴업일)
@@ -156,6 +199,7 @@ function dayClasses(cell, d) {
 
 function itemTip(it) {
   return it.title + (it.start !== it.end ? `\n${short(it.start)} ~ ${short(it.end)}` : '') +
+    (it.time ? `\n${timeText(it.time)}` : '') +
     (it.memo && it.memo !== it.title ? `\n${it.memo}` : '') + (it.mine ? '' : '\n(나이스 학사일정)');
 }
 
@@ -167,8 +211,8 @@ function onItemClick(it, day) {
   };
 }
 
-// 한 주(월~일) 줄. mode = 'text'(일정 글자) | 'line'(색 줄)
-function weekRow(ws, mode, lanes, curMonth, showAll = false) {
+// 한 주(월~일) 줄. mode = 'text'(일정 글자) | 'line'(색 줄), withTime = 시간 일정 앞에 "14:00" 붙이기(주간)
+function weekRow(ws, mode, lanes, curMonth, showAll = false, withTime = false) {
   const wsS = ymd(ws), weS = ymd(addDays(ws, 6));
   const row = el('div', 'week mode-' + mode);
   const laneH = mode === 'text' ? 15 : 5;
@@ -211,7 +255,8 @@ function weekRow(ws, mode, lanes, curMonth, showAll = false) {
       continue;
     }
     const day = addDays(ws, sg.col);
-    const b = el('div', `${mode === 'text' ? 'txt' : 'line'} c-${sg.it.color}`, mode === 'text' ? sg.it.title : null);
+    const label = (withTime && sg.it.time && sg.span === 1 ? sg.it.time.start + ' ' : '') + sg.it.title;
+    const b = el('div', `${mode === 'text' ? 'txt' : 'line'} c-${sg.it.color}`, mode === 'text' ? label : null);
     if (sg.contL) b.classList.add('cont-l');
     if (sg.contR) b.classList.add('cont-r');
     if (!sg.it.mine) b.classList.add('neis');
@@ -263,7 +308,7 @@ function renderMonth() {
 function renderWeek() {
   const H = $('weekGrid').clientHeight || 160;
   const lanes = Math.max(1, Math.floor((H - 26) / 15));
-  const row = weekRow(weekStart(state.cursor), 'text', lanes, null, true);
+  const row = weekRow(weekStart(state.cursor), 'text', lanes, null, true, true);
   row.style.flex = '1';
   $('weekGrid').replaceChildren(row);
 }
@@ -289,7 +334,8 @@ function renderDay() {
     if (it.grades?.length) what.append(el('span', 'tag', it.grades.join('·') + '학년'));
     li.append(what);
     const sub = [];
-    sub.push(it.start !== it.end ? `${short(it.start)} ~ ${short(it.end)}` : '하루 종일');
+    if (it.start !== it.end) sub.push(`${short(it.start)} ~ ${short(it.end)}` + (it.time ? ' ' + timeText(it.time) : ''));
+    else sub.push(it.time ? timeText(it.time) : '하루 종일');
     if (!it.mine) sub.push('나이스 학사일정');
     else if (it.memo) sub.push(it.memo);
     li.append(el('div', 'sub', sub.join(' · ')));
@@ -301,26 +347,51 @@ function renderDay() {
 
 function render() {
   renderNav();
+  renderDday(); // 달력 높이 계산 전에 (D-day 줄 높이만큼 달력이 줄어듦)
   const v = state.settings.view;
   if (v === 'month') renderMonth();
   if (v === 'week') renderWeek();
   if (v === 'day') renderDay();
 }
 
+// Google 캘린더 동기화 상태 (아래 줄 끝에 짧게)
+function gcalText() {
+  const g = state.gcal;
+  if (!g?.enabled) return '';
+  if (g.busy) return '☁ 동기화 중…';
+  if (!g.loggedIn) return '☁ 로그인 필요';
+  if (g.last && !g.last.ok) return '☁ ⚠ ' + g.last.error;
+  if (!g.last?.at) return '☁';
+  const t = new Date(g.last.at);
+  return `☁ ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
 function renderStatus() {
-  if (!state.settings.showNeis) return setStatus('', true);
-  if (!state.settings.school) return setStatus('⚙에서 학교를 고르면 학사일정도 보여요', true);
-  const data = state.months.get(ymOf(state.cursor));
-  if (!data) return;
-  const t = new Date(data.fetchedAt);
-  const when = `${t.getMonth() + 1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
-  setStatus(data.stale ? `⚠ ${data.error} · 학사일정 ${when} 저장본` : `학사일정 업데이트 ${when}`, true);
+  let neis = '';
+  if (!state.settings.showNeis) neis = '';
+  else if (!state.settings.school) neis = '⚙에서 학교를 고르면 학사일정도 보여요';
+  else {
+    const data = state.months.get(ymOf(state.cursor));
+    if (data) {
+      const t = new Date(data.fetchedAt);
+      const when = `${t.getMonth() + 1}/${t.getDate()} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+      neis = data.stale ? `⚠ ${data.error} · 학사일정 ${when} 저장본` : `학사일정 업데이트 ${when}`;
+    }
+  }
+  const text = [neis, gcalText()].filter(Boolean).join(' · ');
+  setStatus(text, true);
+  $('statusMsg').title = text;
+}
+function renderGcal(g) {
+  state.gcal = g || null;
+  $('btnGSync').classList.toggle('hidden', !g?.enabled);
+  renderStatus();
 }
 
 // 보이는 기간의 나이스 학사일정 불러오기
 async function show(force = false) {
   render();
   if (!state.settings.showNeis || !state.settings.school) return renderStatus();
+  loadDdayMonths();
   const c = state.cursor;
   const v = state.settings.view;
   let a = c, b = c;
@@ -343,6 +414,17 @@ async function show(force = false) {
     render();
     setStatus('⚠ ' + e.message, true);
   }
+}
+
+// 학사일정 자동 D-day용: 오늘이 있는 달부터 석 달 치를 미리 받아 둠 (main이 12시간 동안 저장해 둠)
+function loadDdayMonths() {
+  if (state.settings.dday === false || state.settings.ddayAuto === false) return;
+  const t = today0();
+  const want = [0, 1, 2].map((k) => ymOf(new Date(t.getFullYear(), t.getMonth() + k, 1))).filter((ym) => !state.months.has(ym));
+  if (!want.length) return;
+  Promise.all(want.map((ym) => loadMonth(ym).catch(() => {}))).then(() => {
+    if (calVisible() && !editorOpen()) render();
+  });
 }
 
 function select(d) {
@@ -393,6 +475,17 @@ function openEditor(ev, date) {
   $('edEnd').value = ev?.end || ev?.start || iso(d);
   $('edMemo').value = ev?.memo || '';
   renderColors(ev?.color || localStorage.getItem('cal-last-color') || 'blue');
+  const timed = !!ev?.time?.start;
+  $('edAllDay').checked = !timed;
+  $('edTimeStart').value = ev?.time?.start || '';
+  $('edTimeEnd').value = ev?.time?.end || '';
+  $('edTimes').classList.toggle('hidden', !timed);
+  $('edDday').checked = !!ev?.dday;
+  const note = !ev?.googleId ? '' : ev.recurring
+    ? '구글 캘린더의 반복 일정이에요 — 고치거나 지우면 이날 하루만 바뀌어요'
+    : '구글 캘린더와 연결된 일정이에요 — 고치거나 지우면 구글에도 똑같이 바뀌어요';
+  $('edNote').textContent = note;
+  $('edNote').classList.toggle('hidden', !note);
   deleteArmed = false;
   $('edDelete').textContent = '삭제';
   $('edDelete').classList.toggle('hidden', !ev);
@@ -412,6 +505,23 @@ $('edStart').onchange = () => {
 $('edEnd').onchange = () => {
   if ($('edEnd').value < $('edStart').value) $('edStart').value = $('edEnd').value;
 };
+// 하루 종일을 끄면 시각 칸 (처음엔 다음 정시 ~ 1시간 뒤)
+const addHour = (t) => {
+  const [h, m] = t.split(':').map(Number);
+  return `${pad(Math.min(23, h + 1))}:${pad(h + 1 > 23 ? 59 : m)}`;
+};
+$('edAllDay').onchange = () => {
+  const timed = !$('edAllDay').checked;
+  $('edTimes').classList.toggle('hidden', !timed);
+  if (timed && !$('edTimeStart').value) {
+    $('edTimeStart').value = `${pad(Math.min(22, new Date().getHours() + 1))}:00`;
+    $('edTimeEnd').value = addHour($('edTimeStart').value);
+  }
+};
+$('edTimeStart').onchange = () => {
+  const s = $('edTimeStart').value;
+  if (s && $('edStart').value === $('edEnd').value && (!$('edTimeEnd').value || $('edTimeEnd').value <= s)) $('edTimeEnd').value = addHour(s);
+};
 
 $('edForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -422,13 +532,16 @@ $('edForm').onsubmit = async (e) => {
   }
   const color = pickedColor();
   localStorage.setItem('cal-last-color', color);
+  const timed = !$('edAllDay').checked && $('edTimeStart').value;
   const r = await window.cal.saveEvent({
     id: state.editing?.id,
     title,
     start: $('edStart').value,
     end: $('edEnd').value || $('edStart').value,
+    time: timed ? { start: $('edTimeStart').value, end: $('edTimeEnd').value || '' } : null,
     color,
     memo: $('edMemo').value.trim(),
+    dday: $('edDday').checked,
   });
   if (!r.ok) return setStatus('⚠ ' + r.error);
   closeEditor();
@@ -453,7 +566,10 @@ $('edDelete').onclick = async () => {
   setStatus('삭제했어요');
 };
 $('edCancel').onclick = closeEditor;
-$('editor').onclick = (e) => e.target === $('editor') && closeEditor();
+// 바깥(어두운 곳)을 누르면 닫기. ※ false를 돌려주면 안쪽 체크박스 클릭까지 취소되므로 값을 돌려주지 않음
+$('editor').onclick = (e) => {
+  if (e.target === $('editor')) closeEditor();
+};
 
 // ---------- 학교 ----------
 function openSchoolPicker() {
@@ -508,11 +624,20 @@ $('btnCancelSchool').onclick = () => {
 };
 $('btnSchool').onclick = openSchoolPicker;
 
-// 급식 창에서 학교를 바꾸면 따라 바꾼다
+// 급식 창에서 학교를 바꾸면 따라 바꾼다 / 설정 창에서 D-day를 켜고 끄면 반영
 window.cal.onSettingsChanged((s) => {
-  if (state.settings.school?.schoolCode === s.school?.schoolCode) return;
-  useSchool(s.school);
+  state.settings.dday = s.dday;
+  state.settings.ddayAuto = s.ddayAuto;
+  if (s.gcal) renderGcal(s.gcal);
+  if (state.settings.school?.schoolCode !== s.school?.schoolCode) return useSchool(s.school);
+  if (calVisible() && !editorOpen()) show();
 });
+// Google 캘린더에서 바뀐 일정이 들어옴 / 동기화 상태
+window.cal.onEventsChanged(async () => {
+  await loadMine();
+  if (calVisible() && !editorOpen()) render();
+});
+window.cal.onGcalChanged(renderGcal);
 
 // ---------- 메뉴·도구 ----------
 $('btnPrev').onclick = () => move(-1);
@@ -527,7 +652,17 @@ $('btnMenu').onclick = (e) => {
   e.stopPropagation();
   $('optNeis').checked = state.settings.showNeis;
   $('optMonthText').checked = state.settings.monthStyle !== 'line';
+  $('optDday').checked = state.settings.dday !== false;
   $('menu').classList.toggle('hidden');
+};
+$('optDday').onchange = (e) => {
+  state.settings.dday = e.target.checked;
+  window.cal.setSetting('dday', state.settings.dday);
+  show();
+};
+$('btnGSync').onclick = () => {
+  $('menu').classList.add('hidden');
+  window.cal.gcalSync();
 };
 $('menu').onclick = (e) => e.stopPropagation();
 $('btnOpenSettings').onclick = () => { $('menu').classList.add('hidden'); window.gt.openSettings('calendar'); };
@@ -582,6 +717,8 @@ async function init() {
   renderPin(state.settings.alwaysOnTop);
   renderSchoolName();
   showView('viewCal');
+  state.gcal = state.settings.gcal || null;
+  $('btnGSync').classList.toggle('hidden', !state.gcal?.enabled);
   await loadMine();
   show();
 }
@@ -597,6 +734,9 @@ setInterval(() => {
   if (calVisible() && !editorOpen()) show();
 }, 60 * 1000);
 setInterval(() => calVisible() && !editorOpen() && show(), CHECK_MS);
-window.addEventListener('focus', () => calVisible() && !editorOpen() && show());
+window.addEventListener('focus', () => {
+  if (calVisible() && !editorOpen()) show();
+  if (state.gcal?.enabled) window.cal.gcalPoke(); // Google 캘린더도 (1분에 한 번까지)
+});
 
 init();

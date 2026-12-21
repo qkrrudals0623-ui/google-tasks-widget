@@ -56,6 +56,29 @@
           <button id="btnWhatsNew" class="link right" type="button">보기</button>
         </div>
       </div>
+      <div class="group">
+        <div class="head">알림</div>
+        <div class="row static">
+          <span class="muted">수업·할 일 마감 알림은 화면 오른쪽 아래 Windows 알림으로 떠요.</span>
+          <button id="btnTestNotice" class="link right" type="button">🔔 알림 시험</button>
+        </div>
+        <div class="muted help">알림 켜고 끄기는 「✓ 할 일」·「📅 시간표」 탭에 있어요. 화면을 프로젝터로 복제하는 동안에는 Windows가 알림을 숨겨 줘요.</div>
+      </div>
+      <div class="group">
+        <div class="head">백업 · 다른 PC로 옮기기</div>
+        <div class="row static">
+          <span class="muted">설정·명렬표·내 시간표·수업 시간·내 일정</span>
+          <span class="right btns">
+            <button id="btnBackupExport" class="link" type="button">💾 백업 파일 만들기</button>
+            <button id="btnBackupImport" class="link" type="button">📂 불러오기</button>
+          </span>
+        </div>
+        <div class="muted help">
+          백업 파일에는 <b>학생 이름(명렬표)</b>이 들어 있어요. 개인 USB나 내 드라이브에만 보관하세요.
+          Google 로그인과 쪽지 내용은 들어가지 않아요 — 새 PC에서는 Google 로그인만 다시 하면 돼요.
+        </div>
+        <div id="backupMsg" class="muted help"></div>
+      </div>
     </section>
 
     <!-- 할 일 -->
@@ -65,6 +88,22 @@
         <div class="row static">
           <span id="taskAccount" class="muted"></span>
           <button id="btnTaskLogin" class="link right hidden" type="button">Google로 로그인</button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="head">마감 알림</div>
+        <div class="row static">
+          <label class="inline"><input type="checkbox" id="optTnMorning" /> <span>아침에 오늘 마감할 일 알려 주기</span></label>
+          <input type="time" id="optTnMorningAt" class="right time-in" />
+        </div>
+        <div class="row static">
+          <label class="inline"><input type="checkbox" id="optTnBefore" /> <span>마감 시간이 정해진 할 일은</span></label>
+          <select id="optTnLead"></select>
+          <span>알림</span>
+        </div>
+        <div class="muted help">
+          모든 목록의 할 일을 확인해요. 아침 알림은 하루 한 번(정한 시각 뒤 처음 켜져 있을 때), 기한이 지난 할 일도 함께 알려 줘요.
+          마감 시간은 할 일을 추가·수정할 때 날짜 옆 <b>시간</b>에서 정해요.
         </div>
       </div>
       <div class="group">
@@ -101,6 +140,47 @@
           <button id="myTtClear" class="link" type="button">모두 지우기</button>
           <span id="myTtMsg" class="muted"></span>
         </div>
+      </div>
+      <div class="group">
+        <div class="head">수업 시간 · 수업 알림</div>
+        <div class="muted help">
+          교시마다 <b>시작 시각</b>을 넣으면 시간표 위젯에 <b>지금 수업</b>이 표시되고, 수업 전에 알림이 와요.
+          요일마다 시간이 다르면(예: 수요일 단축 수업) 그 요일 칸만 고치세요. 「9:00」, 「0900」, 「1:20」(오후)처럼 써도 돼요.
+          맨 아래 「분」 줄은 그 요일의 수업 시간(분)이에요.
+        </div>
+        <div class="bell-fill">
+          <span class="bf-title">⚡ 자동 채우기</span>
+          <label>1교시 <input id="bfFirst" type="text" value="09:00" maxlength="5" /></label>
+          <label>수업 <input id="bfLen" type="number" min="10" max="120" value="45" />분</label>
+          <label>쉬는 시간 <input id="bfRest" type="number" min="0" max="60" value="10" />분</label>
+          <label>점심 <select id="bfLunchAfter"></select> 뒤 <input id="bfLunch" type="number" min="0" max="120" value="50" />분</label>
+          <select id="bfDay" title="채울 요일">
+            <option value="all">월~금 모두</option>
+            <option value="0">월요일만</option>
+            <option value="1">화요일만</option>
+            <option value="2">수요일만</option>
+            <option value="3">목요일만</option>
+            <option value="4">금요일만</option>
+          </select>
+          <button id="bfApply" class="primary small" type="button">채우기</button>
+        </div>
+        <label class="row static"><span>하루 교시 수</span>
+          <select id="bellPeriods" class="right"></select></label>
+        <table id="bellGrid" class="my-grid bell-grid"></table>
+        <div class="msg-actions">
+          <button id="bellSave" class="primary" type="button">저장</button>
+          <button id="bellCopyMon" class="link" type="button">월요일 시각을 모든 요일에 복사</button>
+          <button id="bellClear" class="link" type="button">모두 지우기</button>
+          <span id="bellMsg" class="muted"></span>
+        </div>
+        <div class="row static">
+          <label class="inline"><input type="checkbox" id="optBellNotify" /> <span>수업 시작</span></label>
+          <select id="optBellLead"></select>
+          <span>알림</span>
+          <span class="muted">(빈 시간·주말·휴업일·방학은 빼고)</span>
+        </div>
+        <label class="row static"><span>알림에 쓸 시간표</span>
+          <select id="optBellSource" class="right"></select></label>
       </div>
     </section>
 
@@ -144,6 +224,28 @@
           <button data-style="line" type="button">색 줄만</button>
         </div>
         <div class="muted help">학교는 <button id="btnGoMeal" class="link" type="button">🍱 급식 탭</button>에서 바꿔요.</div>
+      </div>
+      <div class="group">
+        <div class="head">D-day</div>
+        <label class="row"><input type="checkbox" id="optDday" /> <span>캘린더 위쪽에 D-day 보이기</span></label>
+        <label class="row"><input type="checkbox" id="optDdayAuto" /> <span>학사일정의 방학·시험·졸업 등은 자동으로 (석 달 안)</span></label>
+        <div class="muted help">내 일정은 일정을 고칠 때 「D-day로 보기」에 체크하면 나와요. 최대 3개까지 보여요.</div>
+      </div>
+      <div class="group">
+        <div class="head">구글 캘린더 연동</div>
+        <div class="row static">
+          <span id="gcalStatus" class="muted"></span>
+          <span class="right btns">
+            <button id="btnGcalConnect" class="primary small" type="button">구글 캘린더 연결하기</button>
+            <button id="btnGcalSync" class="link hidden" type="button">⟳ 지금 동기화</button>
+            <button id="btnGcalOff" class="link hidden" type="button">연결 끊기</button>
+          </span>
+        </div>
+        <div class="muted help">
+          연결하면 위젯의 「내 일정」과 구글 캘린더(기본 캘린더)가 서로 맞춰져서 휴대폰에서도 보여요.
+          처음 연결할 때 구글 화면이 한 번 더 열려요 — <b>캘린더</b> 항목에 꼭 체크해 주세요.
+          한 달 전부터 6개월 뒤까지의 일정을 5분마다 맞춰요. 연결을 끊으면 구글에서 가져온 일정은 위젯에서만 사라져요.
+        </div>
       </div>
     </section>
 

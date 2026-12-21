@@ -48,6 +48,11 @@ html[data-theme="dark"] .tt td.c.today { background: rgba(255, 255, 255, 0.14); 
 html[data-theme="dark"] .tt .s { color: #ececec; }
 html[data-theme="dark"] .tt .t { color: #b5b5b5; }
 html[data-theme="dark"] button.week.other { color: #fff; text-decoration: underline; }
+html[data-theme="dark"] .tt td.c.now { background: rgba(255, 255, 255, 0.3); box-shadow: inset 0 0 0 2px #ececec; }
+html[data-theme="dark"] .tt td.c.next { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); }
+html[data-theme="dark"] .tt td.p.now,
+html[data-theme="dark"] .tt td.p.next { color: #fff; }
+html[data-theme="dark"] .now-line { color: #c4c4c4; }
 
 /* 급식 */
 html[data-theme="dark"] .date.today { color: #fff; }
@@ -89,4 +94,6 @@ html[data-theme="dark"] body.cal .more { color: #9a9a9a; }
 
 /* 캘린더: 고른 날짜는 은은하게 */
 html[data-theme="dark"] body.cal .cell.selected { background: rgba(255, 255, 255, 0.05); }
+html[data-theme="dark"] body.cal .times input:focus { border-color: #bdbdbd; }
+html[data-theme="dark"] body.cal .chk input { accent-color: #d0d0d0; }
 

@@ -36,6 +36,18 @@ contextBridge.exposeInMainWorld('gt', {
   ttClose: (id) => ipcRenderer.send('tt-close', id),
   pinned: () => ipcRenderer.invoke('pinned'),
   onTtChanged: (cb) => ipcRenderer.on('tt-changed', cb),
+  ttBell: () => ipcRenderer.invoke('tt-bell'), // 요일별 교시 시각 (지금 수업 표시용)
+  bellGet: () => ipcRenderer.invoke('tt-bell-get'),
+  bellSet: (data) => ipcRenderer.invoke('tt-bell-set', data),
+
+  // 알림 · 백업
+  tasksSeen: (listId, tasks) => ipcRenderer.send('tasks-seen', listId, tasks),
+  taskNotifyGet: () => ipcRenderer.invoke('task-notify-get'),
+  taskNotifySet: (patch) => ipcRenderer.invoke('task-notify-set', patch),
+  testNotice: () => ipcRenderer.invoke('notice-test'),
+  noticeClick: (id, run) => ipcRenderer.send('notice-click', id, !!run),
+  backupExport: () => ipcRenderer.invoke('backup-export'),
+  backupImport: () => ipcRenderer.invoke('backup-import'),
 
   // 급식
   mealToggle: () => ipcRenderer.invoke('meal-toggle'),
@@ -142,6 +154,14 @@ contextBridge.exposeInMainWorld('cal', {
   onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
   onRefresh: (cb) => ipcRenderer.on('cal-refresh', cb),
   onSettingsChanged: (cb) => ipcRenderer.on('cal-settings-changed', (_e, s) => cb(s)),
+  onEventsChanged: (cb) => ipcRenderer.on('cal-events-changed', cb), // Google 캘린더에서 바뀐 일정이 들어옴
+  // Google 캘린더 연동 (설정 창에서도 사용)
+  gcalState: () => ipcRenderer.invoke('cal-gcal-state'),
+  gcalConnect: () => ipcRenderer.invoke('cal-gcal-connect'),
+  gcalSync: () => ipcRenderer.invoke('cal-gcal-sync'),
+  gcalDisconnect: () => ipcRenderer.invoke('cal-gcal-disconnect'),
+  gcalPoke: () => ipcRenderer.send('cal-gcal-poke'),
+  onGcalChanged: (cb) => ipcRenderer.on('cal-gcal-changed', (_e, s) => cb(s)),
 });
 
 // 명렬표 창 (src/renderer/roster.js) 전용 API

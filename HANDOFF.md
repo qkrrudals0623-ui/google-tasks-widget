@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-17, v1.19.0)
+# HANDOFF — 학교 위젯 (2026-12-21, v1.20.0 작업 완료 · 배포 전)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -58,7 +58,7 @@
 ## 남은 문제·미확인
 - v1.10.2 업데이트 확인 버튼 수정 — **사용자가 아직 눌러서 확인 안 함**
 - Claude Code winget 설치, Codex Store 링크(`ms-windows-store://pdp/?PFN=OpenAI.Codex_2p2nqsd0c76g0`), 로그인 버튼 — 미설치 PC에서 실제 시험 안 함
-- 캘린더 새 배치는 가짜 데이터 미리보기로만 확인(실제 화면 미확인). Google 캘린더 연동은 미구현(데이터 구조만 대비: id·start/end·updatedAt·googleId)
+- 캘린더 새 배치는 가짜 데이터 미리보기로만 확인(실제 화면 미확인). Google 캘린더 연동은 v1.20.0에서 구현(실제 계정으로는 미확인, 아래 v1.20.0 참고)
 - 다른 선생님 PC: Google 로그인 앱이 "확인되지 않은 앱" → 최대 100명, 경고 화면에서 고급 → 이동
 - 위젯 📨 코드의 `OLD_LIST_AREA`/이동 규칙은 예전 목록이 남아 있는 다른 사용자 호환용 — 지우지 말 것
 
@@ -101,3 +101,16 @@
 - 시간표 위젯: 선택 목록에 "직접 입력 > 내 시간표"(`my:me`) 추가, `tt-options`는 알리미가 없어도 오류 대신 `{teachers:[],classes:[],noComcigan:true}`를 돌려줌(`comciganOptions()`) — 알리미가 없고 고른 게 없으면 자동으로 내 시간표 선택. 매주 같은 시간표로 이번 주만 표시(주 이동 없음).
 - 쪽지 AI 정보: 교사 고르기에 "✏ 내 시간표" 항상 표시(`ttTeacher==='my'`), `teacherTimetableText('my')`가 입력한 시간표를 글로 변환. 저장하면 선택돼 있을 때 시간표 글도 갱신.
 - 배포 때 changelog.json의 "1.19.0" 항목은 이미 써 둠(버전을 minor로 올릴 때 그대로 사용). 미확인: 실제 설치본에서 알리미가 없는 PC 동작.
+
+## v1.20.0 (2026-12-21 작업, changelog "1.20.0" 써 둠 — `npm version minor`로 배포)
+사용자 요청: 추천 6개 중 4번(명렬표 랜덤 뽑기·모둠) 빼고 전부. 1번은 "요일마다 수업 시간이 다를 수 있음".
+- **수업 시간·수업 알림**: `settings.bell` (`src/bell.js` normBell): days[월..금][교시 0..9]='HH:MM', len[요일]=수업 분, notify, lead(분 전), source(''=자동|'my'|'teacher:번호'). 설정 > 시간표: 표 입력(「1:20」→13:20 오후 처리), ⚡자동 채우기(1교시·수업·쉬는 시간·점심), 월요일 복사, 잘못된/거꾸로 된 칸은 빨강. 시간표 위젯: 지금 교시 테두리·다음 교시 점선 + 아래 한 줄(`#nowLine`). IPC `tt-bell`/`tt-bell-get`/`tt-bell-set`.
+- **알림**: `src/notifier.js`(Windows 알림, 실패하면 `renderer/notice.*` 팝업 12초) + `src/reminders.js`(20초마다). 수업: 빈 시간·주말·나이스 휴업일/공휴일(방학 포함)·이번 주가 아닌 시간표는 건너뜀. 할 일: 아침 요약(morningAt 뒤 하루 1회, 지난 기한 포함) + `[마감시간]` 있는 할 일은 lead분 전. 모든 목록을 20분마다 받고, 할 일 창이 `tasks-seen`으로 최신 목록을 보냄. `settings.notifySent`로 하루 중복 방지. 설정 > 공통 「🔔 알림 시험」.
+- **앱 ID**: `app.setAppUserModelId('com.paseo.googletaskswidget')` (= package.json build.appId = 시작 메뉴 바로 가기 AppID, `Get-StartApps`로 확인). 예전 값 'GoogleTasksWidget'이면 Windows 알림이 안 뜸 — 바꾸지 말 것.
+- **백업**: `src/backup.js` + 설정 > 공통. 설정·명렬표·내 일정 JSON 하나(로그인·쪽지·이 PC 기록·구글에서 가져온 일정 제외, 일정의 구글 연결 정보도 뗌). 불러오면 `userData\백업-불러오기-전.json`에 이전 상태 저장 → 다시 시작.
+- **D-day**: 캘린더 위 `#ddayBar`(누르면 그날로). 내 일정 「D-day로 보기」(dday) + 학사일정 자동(`DDAY_RE`: 방학·개학·졸업·종업·고사·시험·수학여행·수련회·체육대회·축제·현장체험·입학, 같은 종류는 가장 가까운 하나, 92일 안), 최대 3개(좁은 창 2개). `settings.calendar.dday/ddayAuto`. 학사일정은 이번 달부터 석 달 치를 미리 받음.
+- **구글 캘린더 연동**: `src/gcalApi.js` + `src/gcalSync.js`(순수 함수, 규칙은 파일 머리말: 양방향, 나중에 고친 쪽 우선, 기간 -31~+190일, 처음 연결 때 같은 제목·날짜·시간은 짝지어 중복 방지, 구글이 거절한 일정은 되돌리거나 gSkip). 기본 캘린더만. 5분마다 + 일정 고친 뒤 3초 + 캘린더 창 포커스(1분 제한). `auth.login({calendar})`: 캘린더 권한(calendar.events)은 연결할 때만, `include_granted_scopes`, 허락한 권한은 `userData\token-scope.txt`(`auth.hasScope`). 일정에 `time{start,end}`(편집기 「하루 종일」 해제) 추가. 연결 끊기 = 구글에서 온 일정만 위젯에서 빼고 나머지는 연결 정보만 뗌.
+  - **Google Cloud 콘솔에서 "Google Calendar API" 사용 설정이 필요**(안 하면 설정·캘린더에 "Calendar API가 꺼져 있어요"). 다른 선생님은 "확인되지 않은 앱" → 고급 → 이동, 캘린더 항목 체크.
+- 고친 버그: `myTt()`의 `/s+/`(영문 s가 공백으로 바뀜) → `/\s+/`. 캘린더 편집기 바깥 클릭 핸들러가 false를 돌려줘 안쪽 체크박스가 안 눌리던 문제(onclick에서 값을 돌려주지 말 것).
+- `scripts/check.js`가 settings·notice·whatsnew 화면 ID도 검사.
+- 확인한 것: 동기화 규칙 11가지(가짜 Google API), 알림 시각 계산, main.js를 가짜 electron으로 불러 새 IPC·백업 왕복 점검, 화면 미리보기(시간표·캘린더 월/주/일·편집기·설정 탭·팝업, 라이트/다크). **미확인**: 실제 구글 계정으로 캘린더 연동, 실제 Windows 알림 표시, 설치본에서의 동작.

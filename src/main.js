@@ -6,6 +6,12 @@ const api = require('./tasksApi');
 const comcigan = require('./comcigan');
 const neis = require('./neisApi');
 const messenger = require('./messenger');
+const bellLib = require('./bell');
+const notifier = require('./notifier');
+const { createReminders, normTaskNotify, TASK_LEADS } = require('./reminders');
+const gcalApi = require('./gcalApi');
+const gcalSync = require('./gcalSync');
+const backup = require('./backup');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -35,6 +41,10 @@ const defaults = {
   font: 'suite', // FONTS 키
   lastSeenVersion: '', // 업데이트 안내 팝업을 마지막으로 보여 준 버전
   myTimetable: null, // 직접 입력한 내 시간표 { periods, cells: [교시][요일(월~금)] = '과학 3-3' } (컴시간 알리미 없이 사용)
+  bell: null, // 교시별 시작 시각(요일마다 다를 수 있음) + 수업 알림 — bell.js normBell
+  taskNotify: null, // 할 일 마감 알림 { morning, morningAt, before, lead } — reminders.js
+  notifySent: null, // 오늘 이미 보낸 알림 { date, keys } (같은 알림을 두 번 보내지 않게)
+  gcal: null, // Google 캘린더 연동 { enabled, last: { at, ok, error?, stats? } }
 };
 
 // 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
@@ -84,7 +94,10 @@ function loadSettings() {
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
-  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', ...settings.calendar };
+  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', dday: true, ddayAuto: true, ...settings.calendar };
+  settings.bell = bellLib.normBell(settings.bell);
+  settings.taskNotify = normTaskNotify(settings.taskNotify);
+  settings.gcal = { enabled: false, last: null, ...settings.gcal };
   // 📨 메신저 쪽지 수집 (원하는 사람만 켬) — enabled, dir, tool('claude'|'codex'), profile, last
   settings.messenger = {
     enabled: false, dir: null, tool: 'claude', profile: {}, last: null,
@@ -291,7 +304,7 @@ function myTt() {
   const periods = Math.max(1, Math.min(10, Number(t?.periods) || 7));
   const cells = [];
   for (let p = 0; p < periods; p++) {
-    cells.push(MY_DAYS.map((_, d) => String(t?.cells?.[p]?.[d] ?? '').replace(/s+/g, ' ').trim().slice(0, 30)));
+    cells.push(MY_DAYS.map((_, d) => String(t?.cells?.[p]?.[d] ?? '').replace(/\s+/g, ' ').trim().slice(0, 30)));
   }
   return { periods, cells };
 }
@@ -347,6 +360,50 @@ function comciganOptions() {
     if (String(e?.message) !== 'NO_COMCIGAN') throw e;
     return { dir: null, teachers: [], classes: [], noComcigan: true, my: !myTtEmpty() }; // 알리미가 없어도 내 시간표는 쓸 수 있음
   }
+}
+
+// ---------- 수업 시간 (교시별 시작 시각, 요일마다) · 수업 알림 ----------
+// 알림에 쓸 시간표: 설정에서 고른 것 → (자동) 시간표 창에서 고른 교사 → 쪽지 AI에서 고른 교사 → 내 시간표
+function bellSource() {
+  const src = settings.bell.source;
+  if (src === 'my') return { mode: 'my' };
+  if (src.startsWith('teacher:')) return { mode: 'teacher', target: src.slice(8) };
+  const w = settings.ttWindows.find((c) => c.mode === 'teacher' && c.target != null);
+  if (w) return { mode: 'teacher', target: String(w.target) };
+  const t = settings.messenger?.profile?.ttTeacher;
+  if (t && t !== 'my') return { mode: 'teacher', target: String(t) };
+  return { mode: 'my' };
+}
+// 오늘(date) d요일 p교시 수업 [{subject, sub}] — 시간표가 이번 주 것이 아니거나 휴일이면 null
+function lessonAt(date, d, p) {
+  const src = bellSource();
+  let tt;
+  if (src.mode === 'my') {
+    if (myTtEmpty()) return null;
+    tt = myTimetableData();
+  } else {
+    try {
+      tt = comcigan.timetable(src, null, settings.ttDataDir);
+    } catch {
+      return null;
+    }
+  }
+  const day = tt.days[d];
+  if (!day || day.date !== date || day.off) return null;
+  return tt.cells[p]?.[d] || [];
+}
+const hasLessonSource = () => (bellSource().mode === 'my' ? !myTtEmpty() : !!comcigan.findDataDir(settings.ttDataDir));
+// 시간표 위젯용: 요일별 교시 [{p, s, e}|null] (분 단위)
+const bellView = () => ({
+  has: bellLib.hasBell(settings.bell),
+  days: [0, 1, 2, 3, 4].map((d) => bellLib.daySchedule(settings.bell, d)),
+});
+function setBell(data) {
+  const b = data && typeof data === 'object' ? data : {};
+  settings.bell = bellLib.normBell({ ...settings.bell, ...b });
+  saveSettings();
+  for (const w of ttWins.values()) w.webContents.send('tt-changed'); // 시간표 창의 "지금 수업" 표시 갱신
+  return settings.bell;
 }
 
 function watchTimetableFiles() {
@@ -679,12 +736,15 @@ const calSettingsView = () => ({
   view: settings.calendar.view,
   showNeis: settings.calendar.showNeis,
   monthStyle: settings.calendar.monthStyle,
+  dday: settings.calendar.dday,
+  ddayAuto: settings.calendar.ddayAuto,
+  gcal: gcalView(),
 });
 
-// ---------- 내 일정 (이 PC에만 저장: userData\calendar-events.json) ----------
-// 일정 { id, title, start:'YYYY-MM-DD', end:'YYYY-MM-DD'(포함), color, memo, createdAt, updatedAt, deleted?, googleId? }
-// 나중에 Google 캘린더와 연동할 수 있도록: 하루 종일 일정 형식(날짜만), 삭제는 deleted 표시(동기화용)로 남김,
-// googleId 칸은 비워 둠. (Google은 end가 "다음 날"(미포함)이므로 연동 시 +1일 변환 필요)
+// ---------- 내 일정 (이 PC에 저장: userData\calendar-events.json, Google 캘린더 연동 시 서로 맞춤) ----------
+// 일정 { id, title, start:'YYYY-MM-DD', end:'YYYY-MM-DD'(포함), time: {start:'HH:MM', end:'HH:MM'}|null(하루 종일),
+//        color, memo, dday(D-day로 보기), createdAt, updatedAt, deleted?, googleId?, … (연동 칸은 gcalSync.js 참고) }
+// 삭제는 deleted 표시로 남겨 두었다가 Google에서도 지운 뒤 정리.
 const CAL_COLORS = ['blue', 'green', 'red', 'orange', 'yellow', 'teal', 'purple', 'gray'];
 const calEventsFile = () => path.join(app.getPath('userData'), 'calendar-events.json');
 let calEvents = null;
@@ -713,24 +773,29 @@ function calEventSave(ev) {
   if (!isDay(ev.start)) throw new Error('시작일이 올바르지 않아요');
   let end = isDay(ev.end) ? ev.end : ev.start;
   if (end < ev.start) end = ev.start;
+  const isTime = (s) => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   const now = Date.now();
   const clean = {
     title,
     start: ev.start,
     end,
+    time: isTime(ev.time?.start) ? { start: ev.time.start, end: isTime(ev.time.end) ? ev.time.end : '' } : null,
     color: CAL_COLORS.includes(ev.color) ? ev.color : 'blue',
     memo: String(ev.memo || '').slice(0, 2000),
+    dday: !!ev.dday,
     updatedAt: now,
   };
   const cur = ev.id && list.find((e) => e.id === ev.id);
   if (cur) {
     Object.assign(cur, clean);
     saveCalEvents();
+    gcalSoon();
     return cur;
   }
   const item = { id: require('crypto').randomUUID(), ...clean, createdAt: now, googleId: null };
   list.push(item);
   saveCalEvents();
+  gcalSoon();
   return item;
 }
 
@@ -739,6 +804,200 @@ function calEventDelete(id) {
   if (!cur) return;
   Object.assign(cur, { deleted: true, updatedAt: Date.now() });
   saveCalEvents();
+  gcalSoon();
+}
+
+// ---------- Google 캘린더 연동 (내 일정 ↔ 기본 캘린더, 규칙은 gcalSync.js) ----------
+// 5분마다 + 일정을 고치면 3초 뒤 + 캘린더 창을 볼 때(1분에 한 번까지) 맞춘다.
+let gcalBusy = null;
+let gcalSoonTimer = null;
+const gcalView = () => ({
+  enabled: !!settings.gcal?.enabled,
+  last: settings.gcal?.last || null,
+  busy: !!gcalBusy,
+  loggedIn: auth.isLoggedIn(),
+});
+function gcalChanged() {
+  const v = gcalView();
+  settingsSend('cal-gcal-changed', v);
+  sendToCal('cal-gcal-changed', v);
+}
+async function gcalRun() {
+  try {
+    const r = await gcalSync.syncEvents({
+      events: loadCalEvents(),
+      api: gcalApi,
+      now: new Date(),
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Seoul',
+      newId: () => require('crypto').randomUUID(),
+      pause: 120,
+    });
+    if (!settings.gcal.enabled) return; // 맞추는 사이에 연결을 끊음
+    if (r.remove.size || r.add.length) calEvents = loadCalEvents().filter((e) => !r.remove.has(e.id)).concat(r.add);
+    saveCalEvents();
+    settings.gcal.last = { at: new Date().toISOString(), ok: true, stats: r.stats };
+    if (r.remove.size || r.add.length || r.stats.updated || r.stats.failed) sendToCal('cal-events-changed');
+  } catch (e) {
+    if (!settings.gcal.enabled) return;
+    settings.gcal.last = { at: new Date().toISOString(), ok: false, error: gcalApi.friendlyError(e) };
+  }
+  saveSettings();
+}
+function gcalSyncNow() {
+  if (!settings.gcal.enabled || !auth.isLoggedIn()) return Promise.resolve(gcalView());
+  if (gcalBusy) return gcalBusy;
+  gcalBusy = gcalRun()
+    .catch(() => {})
+    .then(() => {
+      gcalBusy = null;
+      gcalChanged();
+      return gcalView();
+    });
+  gcalChanged(); // "동기화 중" 표시
+  return gcalBusy;
+}
+function gcalSoon(ms = 3000) {
+  if (!settings.gcal?.enabled) return;
+  clearTimeout(gcalSoonTimer);
+  gcalSoonTimer = setTimeout(gcalSyncNow, ms);
+}
+// 캘린더 창을 다시 볼 때: 마지막 동기화가 1분보다 오래됐으면
+function gcalPoke() {
+  const at = settings.gcal?.last?.at ? Date.parse(settings.gcal.last.at) : 0;
+  if (Date.now() - at > 60 * 1000) gcalSyncNow();
+}
+async function gcalConnect() {
+  await auth.login({ calendar: true }); // 구글 화면이 다시 뜸 (할 일 권한 + 캘린더 권한)
+  buildTrayMenu();
+  win?.webContents.send('auth-changed');
+  if (!auth.hasScope('calendar')) {
+    throw new Error('캘린더 권한이 체크되지 않았어요. 다시 「연결하기」를 누르고, 구글 화면에서 캘린더 항목에 체크해 주세요.');
+  }
+  settings.gcal = { enabled: true, last: null };
+  saveSettings();
+  gcalChanged();
+  gcalSyncNow();
+  return gcalView();
+}
+// 연결 끊기: Google에서 가져온 일정은 위젯에서 빼고, 위젯에서 만든 일정은 남기되 연결 정보만 뗌 (다시 연결하면 같은 일정끼리 짝지음)
+function gcalDisconnect() {
+  settings.gcal = { enabled: false, last: null };
+  calEvents = loadCalEvents()
+    .filter((e) => e.origin !== 'google' && !(e.deleted && e.googleId))
+    .map((e) => backup.unlinkEvent(e));
+  saveCalEvents();
+  saveSettings();
+  sendToCal('cal-events-changed');
+  gcalChanged();
+  return gcalView();
+}
+
+// ---------- 알림 (수업 시작 전 · 할 일 마감) — 계산은 reminders.js, 띄우기는 notifier.js ----------
+function showTasksWindow() {
+  if (!win) return;
+  win.show();
+  win.focus();
+}
+function showTimetableWindows() {
+  if (!settings.ttEnabled || !settings.ttWindows.length) return setTimetableEnabled(true);
+  for (const c of settings.ttWindows) {
+    const w = ttWins.get(c.id);
+    if (w && !w.isDestroyed()) {
+      w.showInactive();
+      w.moveTop();
+    } else openTimetable(c);
+  }
+}
+async function isSchoolHoliday(date) {
+  if (!settings.meal.school) return false;
+  const m = await calMonth(date.slice(0, 4) + date.slice(5, 7), false);
+  const ds = date.replace(/-/g, '');
+  return (m.events || []).some((e) => e.date === ds && e.holiday);
+}
+async function fetchAllTasks() {
+  const out = [];
+  for (const l of await api.listTaskLists()) out.push({ listId: l.id, tasks: await api.listTasks(l.id, false) });
+  return out;
+}
+const reminders = createReminders({
+  getSettings: () => settings,
+  saveSettings: () => saveSettings(),
+  notify: (n) => notifier.show(n),
+  lessonAt,
+  hasTimetable: hasLessonSource,
+  isHoliday: isSchoolHoliday,
+  loggedIn: () => auth.isLoggedIn(),
+  fetchAllTasks,
+  openTasks: showTasksWindow,
+  openTimetable: showTimetableWindows,
+});
+
+// ---------- 백업 (설정·명렬표·내 일정 → 파일 하나, PC를 바꿀 때) ----------
+function backupNow() {
+  return backup.makeBackup({ settings, roster: loadRoster(), events: loadCalEvents(), version: app.getVersion() });
+}
+async function backupExport() {
+  const { dialog } = require('electron');
+  const d = new Date();
+  const name = `학교위젯-백업-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`;
+  const r = await dialog.showSaveDialog(settingsWin || win, {
+    title: '백업 파일 만들기',
+    defaultPath: path.join(app.getPath('desktop'), name),
+    filters: [{ name: '학교 위젯 백업', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  fs.writeFileSync(r.filePath, JSON.stringify(backupNow(), null, 2));
+  return r.filePath;
+}
+async function backupImport() {
+  const { dialog } = require('electron');
+  const parent = settingsWin || win;
+  const r = await dialog.showOpenDialog(parent, {
+    title: '백업 불러오기',
+    properties: ['openFile'],
+    filters: [{ name: '학교 위젯 백업', extensions: ['json'] }],
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  let data;
+  try {
+    data = backup.readBackup(JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')));
+  } catch (e) {
+    throw new Error(e instanceof SyntaxError ? '파일을 읽을 수 없어요 (백업 파일이 맞는지 확인해 주세요)' : e.message);
+  }
+  const when = data.createdAt ? new Date(data.createdAt).toLocaleString('ko-KR') : '';
+  const ok = await dialog.showMessageBox(parent, {
+    type: 'question',
+    buttons: ['불러오기', '취소'],
+    defaultId: 0,
+    cancelId: 1,
+    title: '백업 불러오기',
+    message: `${when ? when + '에 만든 ' : ''}백업으로 바꿀까요?`,
+    detail: '지금 설정·명렬표·내 일정이 백업 내용으로 바뀌고, 위젯이 다시 시작돼요.',
+  });
+  if (ok.response !== 0) return null;
+  // 혹시 몰라 지금 상태를 먼저 저장해 둠 (userData\백업-불러오기-전.json)
+  try {
+    writeJsonSafe(path.join(app.getPath('userData'), '백업-불러오기-전.json'), backupNow());
+  } catch {}
+  const keep = { lastSeenVersion: settings.lastSeenVersion, cliPath: settings.messenger?.cliPath || {} };
+  const s = { ...defaults, ...data.settings, lastSeenVersion: keep.lastSeenVersion, notifySent: null, gcal: null };
+  s.messenger = { ...(data.settings.messenger || {}), cliPath: keep.cliPath, aiSig: '', aiLast: null, last: null };
+  // 이 PC에 없는 쪽지 폴더(다른 드라이브 등)는 기본 폴더로
+  if (s.messenger.dir && !fs.existsSync(path.dirname(s.messenger.dir))) s.messenger.dir = null;
+  writeJsonSafe(settingsFile(), s);
+  loadSettings();
+  if (data.roster) saveRoster(data.roster);
+  if (data.events) {
+    calEvents = data.events;
+    saveCalEvents();
+  }
+  saveSettingsNow();
+  setTimeout(() => {
+    app.isQuitting = true;
+    app.relaunch();
+    app.quit();
+  }, 300);
+  return true;
 }
 
 const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
@@ -1078,6 +1337,7 @@ function buildTrayMenu() {
           auth.logout();
           win?.webContents.send('auth-changed');
           buildTrayMenu();
+          gcalChanged();
         },
       },
       { label: `버전 ${app.getVersion()}`, enabled: false },
@@ -1120,7 +1380,7 @@ function registerIpc() {
     settings,
   })));
   ipcMain.handle('login', wrap(async () => {
-    await auth.login();
+    await auth.login({ calendar: !!settings.gcal?.enabled }); // 캘린더를 연동 중이면 캘린더 권한도 함께
     buildTrayMenu();
     win?.show();
     win?.focus();
@@ -1140,6 +1400,20 @@ function registerIpc() {
   ipcMain.handle('update', wrap((listId, id, patch) => api.updateTask(listId, id, patch)));
   ipcMain.handle('delete', wrap((listId, id) => api.deleteTask(listId, id)));
   ipcMain.handle('clear-completed', wrap((listId) => api.clearCompleted(listId)));
+  // 할 일 마감 알림: 할 일 창이 받은 목록을 알려 줌 + 알림 설정
+  ipcMain.on('tasks-seen', (_e, listId, tasks) => reminders.seen(listId, tasks));
+  ipcMain.handle('task-notify-get', wrap(async () => ({ ...settings.taskNotify, leads: TASK_LEADS })));
+  ipcMain.handle('task-notify-set', wrap(async (patch) => {
+    settings.taskNotify = normTaskNotify({ ...settings.taskNotify, ...(patch && typeof patch === 'object' ? patch : {}) });
+    saveSettings();
+    return { ...settings.taskNotify, leads: TASK_LEADS };
+  }));
+  ipcMain.handle('notice-test', wrap(async () =>
+    notifier.show({ title: '🔔 알림 시험', body: '수업·할 일 마감 알림이 이렇게 보여요.', onClick: showTasksWindow })));
+  ipcMain.on('notice-click', (_e, id, run) => notifier.popupClicked(id, !!run));
+  // 백업
+  ipcMain.handle('backup-export', wrap(() => backupExport()));
+  ipcMain.handle('backup-import', wrap(() => backupImport()));
   ipcMain.on('hide', () => win?.hide());
   ipcMain.handle('set-pinned', wrap(async (on) => setPinned(on)));
   ipcMain.handle('install-update', wrap(async () => installUpdate()));
@@ -1168,6 +1442,16 @@ function registerIpc() {
     for (const w of ttWins.values()) w.webContents.send('tt-changed');
     return myTt();
   }));
+  // 수업 시간(교시별 시작 시각) · 수업 알림
+  ipcMain.handle('tt-bell', wrap(async () => bellView()));
+  ipcMain.handle('tt-bell-get', wrap(async () => {
+    let teachers = [];
+    try {
+      teachers = comciganOptions().teachers;
+    } catch {}
+    return { ...settings.bell, teachers, myEmpty: myTtEmpty(), leads: bellLib.LEADS };
+  }));
+  ipcMain.handle('tt-bell-set', wrap(async (data) => setBell(data)));
   ipcMain.on('tt-close', (_e, id) => closeTimetable(id));
   ipcMain.handle('pinned', wrap(async () => settings.alwaysOnTop));
 
@@ -1201,9 +1485,20 @@ function registerIpc() {
       resizeCalForView(); // 보기마다 창 크기 바꾸기 (일간 작게, 주간 넓고 낮게, 월간 크게)
     } else if (key === 'showNeis') settings.calendar.showNeis = !!value;
     else if (key === 'monthStyle' && ['text', 'line'].includes(value)) settings.calendar.monthStyle = value;
+    else if (key === 'dday' || key === 'ddayAuto') settings.calendar[key] = !!value;
     else return;
     saveSettings();
+    if (key === 'dday' || key === 'ddayAuto') {
+      sendToCal('cal-settings-changed', calSettingsView());
+      settingsSend('cal-settings-changed', calSettingsView());
+    }
   }));
+  // Google 캘린더 연동
+  ipcMain.handle('cal-gcal-state', wrap(async () => gcalView()));
+  ipcMain.handle('cal-gcal-connect', wrap(() => gcalConnect()));
+  ipcMain.handle('cal-gcal-sync', wrap(() => gcalSyncNow()));
+  ipcMain.handle('cal-gcal-disconnect', wrap(async () => gcalDisconnect()));
+  ipcMain.on('cal-gcal-poke', () => gcalPoke());
   ipcMain.handle('cal-events', wrap(async () => loadCalEvents().filter((e) => !e.deleted)));
   ipcMain.handle('cal-event-save', wrap(async (ev) => calEventSave(ev)));
   ipcMain.handle('cal-event-delete', wrap(async (id) => calEventDelete(String(id))));
@@ -1533,7 +1828,8 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
-  app.setAppUserModelId('GoogleTasksWidget');
+  // 설치 프로그램이 만든 시작 메뉴 바로 가기의 앱 ID(package.json build.appId)와 같아야 Windows 알림이 뜬다
+  app.setAppUserModelId('com.paseo.googletaskswidget');
   loadSettings();
   registerIpc();
   nativeTheme.themeSource = settings.theme;
@@ -1548,6 +1844,9 @@ app.whenReady().then(() => {
   setupAutoUpdate();
   if (settings.messenger.enabled) startMessenger();
   maybeShowWhatsNew();
+  reminders.start(); // 수업·할 일 마감 알림 (20초마다 확인)
+  setTimeout(gcalSyncNow, 20 * 1000); // Google 캘린더: 켤 때 한 번, 그다음 5분마다
+  setInterval(gcalSyncNow, 5 * 60 * 1000);
 });
 
 app.on('before-quit', () => {

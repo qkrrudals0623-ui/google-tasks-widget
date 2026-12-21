@@ -33,8 +33,10 @@
       <button id="btnOpenSettings" class="menu-row" type="button">⚙ <span>전체 설정 열기</span></button>
       <label class="menu-row"><input type="checkbox" id="optNeis" /> <span>나이스 학사일정 표시</span></label>
       <label class="menu-row"><input type="checkbox" id="optMonthText" /> <span>월간: 일정 제목 보이기 (끄면 색 줄만)</span></label>
+      <label class="menu-row"><input type="checkbox" id="optDday" /> <span>위쪽에 D-day 보이기</span></label>
       <button id="btnSchool" class="menu-row" type="button">🏫 <span id="menuSchool">학교 선택</span></button>
       <button id="btnRefresh" class="menu-row" type="button">⟳ <span>학사일정 새로고침</span></button>
+      <button id="btnGSync" class="menu-row hidden" type="button">☁ <span>구글 캘린더 지금 동기화</span></button>
     </div>
 
     <!-- 학교 선택 (급식 창과 같은 학교를 씀) -->
@@ -52,6 +54,8 @@
 
     <!-- 캘린더 -->
     <section id="viewCal" class="view hidden">
+      <!-- D-day: 내가 고른 일정 + 학사일정의 방학·시험 등 (누르면 그날로 이동) -->
+      <div id="ddayBar" class="dday hidden"></div>
       <!-- 월간: 날짜 밑에 색 줄, 고른 주만 일정 글자 -->
       <div id="monthView" class="monthview">
         <div class="weekdays">
@@ -89,8 +93,18 @@
           <label>시작 <input id="edStart" type="date" required /></label>
           <label>종료 <input id="edEnd" type="date" required /></label>
         </div>
+        <div class="ed-times">
+          <label class="chk"><input id="edAllDay" type="checkbox" checked /> 하루 종일</label>
+          <span id="edTimes" class="times hidden">
+            <input id="edTimeStart" type="time" title="시작 시각" />
+            <span>~</span>
+            <input id="edTimeEnd" type="time" title="끝 시각" />
+          </span>
+        </div>
         <div id="edColors" class="colors"></div>
         <textarea id="edMemo" class="ed-input" rows="3" placeholder="메모 (선택)" maxlength="2000"></textarea>
+        <label class="chk"><input id="edDday" type="checkbox" /> D-day로 보기 <span class="muted">(캘린더 위쪽에 남은 날 표시)</span></label>
+        <div id="edNote" class="muted ed-note hidden"></div>
         <div class="ed-btns">
           <button id="edDelete" class="link danger" type="button">삭제</button>
           <span class="sp"></span>

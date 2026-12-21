@@ -199,6 +199,28 @@ button.link.danger { color: #f28b82; }
 .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--c); }
 .ed-btns { display: flex; align-items: center; gap: 6px; }
 .ed-btns .sp { flex: 1; }
+.ed-times { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 28px; }
+.chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+.chk input { margin: 0; }
+.times { display: inline-flex; align-items: center; gap: 4px; }
+.times input {
+  width: 108px; background: rgba(255, 255, 255, 0.06); color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; padding: 4px 6px; font-size: 12.5px; outline: none;
+}
+.times input:focus { border-color: rgba(255, 255, 255, 0.45); }
+.ed-note { font-size: 11px; line-height: 1.4; }
+
+/* D-day (위쪽 한 줄, 누르면 그날로) */
+.dday { display: flex; gap: 4px; flex: none; padding: 0 2px 5px; overflow: hidden; }
+.dd {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto;
+  padding: 1px 8px; border-radius: 10px; cursor: pointer; font-size: 11px; line-height: 18px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); color: inherit;
+}
+.dd:hover { background: rgba(255, 255, 255, 0.13); }
+.dd-t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.dd-n { flex: none; font-weight: 700; }
+.dd.soon { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.3); }
 
 footer {
   padding: 0 12px 5px; min-height: 16px; font-size: 11px;
@@ -211,6 +233,7 @@ footer .muted { font-size: 10.5px; }
 
 /* 좁은 창(일간)에서는 머리줄을 간단히: 📌는 설정·트레이에서 */
 @media (max-width: 330px) {
+  .dd:nth-child(n + 3) { display: none; } /* 좁으면 D-day는 가까운 2개만 */
   #btnPin { display: none; }
   .head { padding-left: 10px; }
   .seg button { padding: 2px 5px; }

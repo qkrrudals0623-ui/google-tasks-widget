@@ -5,7 +5,11 @@ const fs = require('fs');
 const path = require('path');
 const { app, shell, safeStorage } = require('electron');
 
-const SCOPE = 'https://www.googleapis.com/auth/tasks';
+// 할 일(Tasks)은 항상, 캘린더는 "구글 캘린더 연결"을 켰을 때만 요청한다
+const SCOPES = {
+  tasks: 'https://www.googleapis.com/auth/tasks',
+  calendar: 'https://www.googleapis.com/auth/calendar.events',
+};
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 
@@ -55,6 +59,27 @@ function loadRefreshToken() {
 let accessToken = null;
 let accessExpiry = 0;
 
+// 사용자가 허락한 권한 목록 (구글 화면에서 항목별로 체크를 뺄 수 있음) — userData\token-scope.txt
+const scopeFile = () => path.join(app.getPath('userData'), 'token-scope.txt');
+let grantedScope = null;
+function rememberScope(scope) {
+  if (typeof scope !== 'string' || !scope) return;
+  grantedScope = scope;
+  try {
+    fs.writeFileSync(scopeFile(), scope);
+  } catch {}
+}
+function hasScope(name) {
+  if (grantedScope == null) {
+    try {
+      grantedScope = fs.readFileSync(scopeFile(), 'utf8');
+    } catch {
+      grantedScope = '';
+    }
+  }
+  return grantedScope.split(/\s+/).includes(SCOPES[name] || name);
+}
+
 function isLoggedIn() {
   return !!loadRefreshToken();
 }
@@ -63,6 +88,10 @@ function logout() {
   accessToken = null;
   accessExpiry = 0;
   if (fs.existsSync(tokenFile())) fs.unlinkSync(tokenFile());
+  grantedScope = '';
+  try {
+    fs.unlinkSync(scopeFile());
+  } catch {}
 }
 
 // Chromium 네트워크 사용 + 20초 제한 (응답 없이 멈추는 것 방지)
@@ -89,7 +118,7 @@ async function postToken(params) {
   return json;
 }
 
-function login() {
+function login({ calendar = false } = {}) {
   const creds = loadCredentials();
   if (!creds) return Promise.reject(new Error('credentials.json 파일이 없습니다.'));
 
@@ -134,6 +163,7 @@ function login() {
         });
         if (!tok.refresh_token) throw new Error('refresh_token을 받지 못했습니다.');
         saveRefreshToken(tok.refresh_token);
+        rememberScope(tok.scope);
         accessToken = tok.access_token;
         accessExpiry = Date.now() + (tok.expires_in - 60) * 1000;
         finish(true, '이 창을 닫고 위젯으로 돌아가세요.');
@@ -153,7 +183,8 @@ function login() {
           client_id: creds.client_id,
           redirect_uri: redirectUri,
           response_type: 'code',
-          scope: SCOPE,
+          scope: [SCOPES.tasks, ...(calendar ? [SCOPES.calendar] : [])].join(' '),
+          include_granted_scopes: 'true', // 전에 허락한 권한(캘린더 등)도 새 로그인에 그대로 포함
           access_type: 'offline',
           prompt: 'consent',
           code_challenge: challenge,
@@ -182,6 +213,7 @@ async function refreshAccessToken() {
       refresh_token: refresh,
       grant_type: 'refresh_token',
     });
+    rememberScope(tok.scope);
     accessToken = tok.access_token;
     accessExpiry = Date.now() + (tok.expires_in - 60) * 1000;
     return accessToken;
@@ -194,4 +226,4 @@ async function refreshAccessToken() {
   }
 }
 
-module.exports = { loadCredentials, credentialCandidates, isLoggedIn, login, logout, getAccessToken };
+module.exports = { loadCredentials, credentialCandidates, isLoggedIn, login, logout, getAccessToken, hasScope };

@@ -18,11 +18,17 @@ function showTab(tab) {
   currentTab = tab;
   for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const t of TABS) $('tab-' + t).classList.toggle('hidden', t !== tab);
-  if (tab === 'tasks') renderTasksTab();
+  if (tab === 'tasks') {
+    renderTasksTab();
+    loadTaskNotify();
+  }
   if (tab === 'meal') renderMealTab();
   if (tab === 'calendar') renderCalTab();
   if (tab === 'roster') loadRoster();
-  if (tab === 'timetable') loadMyTt();
+  if (tab === 'timetable') {
+    loadMyTt();
+    loadBell();
+  }
   if (tab === 'messenger') loadMsg(true);
 }
 $('tabs').onclick = (e) => {
@@ -91,6 +97,64 @@ $('themeSeg').onclick = (e) => {
   if (t) window.gt.setTheme(t);
 };
 window.gt.onPrefsChanged(renderPrefs);
+
+// ---------- 알림 시험 · 백업 ----------
+$('btnTestNotice').onclick = async () => {
+  const r = await window.gt.testNotice();
+  setStatus(r.ok
+    ? '알림을 보냈어요 — 화면 오른쪽 아래를 보세요. 안 보이면 Windows 설정 > 시스템 > 알림에서 「학교 위젯」을 켜 주세요.'
+    : '⚠ ' + r.error, true);
+};
+$('btnBackupExport').onclick = async () => {
+  const r = await window.gt.backupExport();
+  if (!r.ok) $('backupMsg').textContent = '⚠ ' + r.error;
+  else if (r.data) $('backupMsg').textContent = '✅ 저장했어요: ' + r.data;
+};
+$('btnBackupImport').onclick = async () => {
+  const r = await window.gt.backupImport();
+  if (!r.ok) $('backupMsg').textContent = '⚠ ' + r.error;
+  else if (r.data) $('backupMsg').textContent = '✅ 불러왔어요. 위젯을 다시 시작해요…';
+};
+
+// 알림 "몇 분 전" 고르기 (0분 = 그 시각에)
+function fillLeads(sel, leads, value, zeroText) {
+  sel.replaceChildren(
+    ...leads.map((m) => {
+      const o = document.createElement('option');
+      o.value = String(m);
+      o.textContent = m === 0 ? zeroText : (m >= 60 && m % 60 === 0 ? m / 60 + '시간' : m + '분') + ' 전에';
+      return o;
+    })
+  );
+  sel.value = String(value);
+}
+
+// ---------- 할 일 마감 알림 ----------
+function renderTaskNotify(n) {
+  $('optTnMorning').checked = n.morning;
+  $('optTnMorningAt').value = n.morningAt;
+  $('optTnMorningAt').disabled = !n.morning;
+  $('optTnBefore').checked = n.before;
+  fillLeads($('optTnLead'), n.leads, n.lead, '마감 시각에');
+  $('optTnLead').disabled = !n.before;
+}
+async function loadTaskNotify() {
+  const r = await window.gt.taskNotifyGet();
+  if (r.ok) renderTaskNotify(r.data);
+}
+async function saveTaskNotify() {
+  const r = await window.gt.taskNotifySet({
+    morning: $('optTnMorning').checked,
+    morningAt: $('optTnMorningAt').value || '08:30',
+    before: $('optTnBefore').checked,
+    lead: Number($('optTnLead').value),
+  });
+  if (r.ok) {
+    renderTaskNotify(r.data);
+    setStatus('✅ 마감 알림 설정을 저장했어요');
+  }
+}
+for (const id of ['optTnMorning', 'optTnMorningAt', 'optTnBefore', 'optTnLead']) $(id).onchange = saveTaskNotify;
 
 // ---------- 할 일 ----------
 async function renderTasksTab() {
@@ -162,7 +226,64 @@ async function renderCalTab() {
   for (const b of $('calViewSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === s.view);
   for (const b of $('calStyleSeg').querySelectorAll('button'))
     b.classList.toggle('on', b.dataset.style === (s.monthStyle === 'line' ? 'line' : 'text'));
+  $('optDday').checked = s.dday !== false;
+  $('optDdayAuto').checked = s.ddayAuto !== false;
+  $('optDdayAuto').disabled = s.dday === false;
+  renderGcalTab(s.gcal);
 }
+$('optDday').onchange = (e) => window.cal.setSetting('dday', e.target.checked);
+$('optDdayAuto').onchange = (e) => window.cal.setSetting('ddayAuto', e.target.checked);
+
+// ---------- 구글 캘린더 연동 ----------
+function renderGcalTab(g) {
+  if (!g) return;
+  const fmt = (iso) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const bad = !!(g.last && !g.last.ok);
+  let text;
+  if (!g.enabled) text = '연결 안 됨';
+  else if (g.busy) text = '⏳ 일정을 맞추는 중…';
+  else if (!g.loggedIn) text = '⚠ Google 로그인이 필요해요 — 「다시 연결」을 눌러 주세요';
+  else if (bad) text = `⚠ ${g.last.error} (${fmt(g.last.at)})`;
+  else if (g.last?.at) {
+    const s = g.last.stats || {};
+    const parts = [];
+    if (s.added || s.updated) parts.push(`가져옴 ${(s.added || 0) + (s.updated || 0)}`);
+    if (s.pushed) parts.push(`보냄 ${s.pushed}`);
+    if (s.removed) parts.push(`지움 ${s.removed}`);
+    if (s.failed) parts.push(`못 맞춤 ${s.failed}`);
+    text = `✅ 연결됨 · 마지막 동기화 ${fmt(g.last.at)}` + (parts.length ? ` (${parts.join(' · ')})` : '');
+  } else text = '✅ 연결됨';
+  $('gcalStatus').textContent = text;
+  $('gcalStatus').title = text;
+  $('btnGcalConnect').textContent = g.enabled ? '다시 연결' : '구글 캘린더 연결하기';
+  $('btnGcalConnect').classList.toggle('hidden', g.enabled && g.loggedIn && !bad);
+  $('btnGcalSync').classList.toggle('hidden', !g.enabled);
+  $('btnGcalSync').disabled = !!g.busy;
+  $('btnGcalOff').classList.toggle('hidden', !g.enabled);
+}
+$('btnGcalConnect').onclick = async () => {
+  $('btnGcalConnect').disabled = true;
+  setStatus('브라우저에서 구글 로그인을 해 주세요 — 「캘린더」 항목에 꼭 체크!', true);
+  const r = await window.cal.gcalConnect();
+  $('btnGcalConnect').disabled = false;
+  if (r.ok) {
+    setStatus('✅ 연결했어요. 일정을 맞추는 중이에요…');
+    renderGcalTab(r.data);
+  } else setStatus('⚠ ' + r.error, true);
+};
+$('btnGcalSync').onclick = async () => {
+  const r = await window.cal.gcalSync();
+  if (r.ok) renderGcalTab(r.data);
+};
+$('btnGcalOff').onclick = async () => {
+  if (!confirm('구글 캘린더 연결을 끊을까요?\n구글에서 가져온 일정은 위젯에서만 사라지고, 구글 캘린더에는 그대로 남아요.')) return;
+  const r = await window.cal.gcalDisconnect();
+  if (r.ok) {
+    renderGcalTab(r.data);
+    setStatus('연결을 끊었어요');
+  }
+};
+window.cal.onGcalChanged(renderGcalTab);
 $('optNeis').onchange = (e) => window.cal.setSetting('showNeis', e.target.checked);
 $('calViewSeg').onclick = async (e) => {
   const v = e.target.closest('button')?.dataset.view;
@@ -261,6 +382,235 @@ $('myTtClear').onclick = () => {
   if (!confirm('입력한 시간표를 모두 지울까요?')) return;
   renderMyGrid([]);
 };
+
+// ---------- 수업 시간 (교시별 시작 시각, 요일마다 다르게) · 수업 알림 ----------
+// 저장 형식은 src/bell.js 참고. 칸에는 "9:00", "0900", "1:20"(오후)처럼 써도 저장할 때 09:00 / 13:20으로 맞춤
+let bellData = null; // { periods, days[5][10], len[5], notify, lead, source, teachers, myEmpty, leads }
+let bellPeriods = 7;
+const pad2 = (n) => String(n).padStart(2, '0');
+function normTime(v) {
+  const s = String(v ?? '').trim().replace(/\s+/g, '');
+  if (!s) return '';
+  const m = s.match(/^(\d{1,2})[:.시](\d{1,2})?분?$/) || s.match(/^(\d{1,2})(\d{2})$/) || s.match(/^(\d{1,2})$/);
+  if (!m) return '';
+  let h = Number(m[1]);
+  const mi = Number(m[2] || 0);
+  if (h >= 1 && h < 7) h += 12; // 학교 시간: 1:20 → 13:20
+  if (h > 23 || mi > 59) return '';
+  return pad2(h) + ':' + pad2(mi);
+}
+const toMin = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+const fromMin = (n) => pad2(Math.floor(n / 60) % 24) + ':' + pad2(n % 60);
+let bellMsgTimer;
+function bellSay(msg) {
+  $('bellMsg').textContent = msg || '';
+  clearTimeout(bellMsgTimer);
+  if (msg) bellMsgTimer = setTimeout(() => ($('bellMsg').textContent = ''), 5000);
+}
+for (const [sel, from] of [[$('bellPeriods'), 1], [$('bfLunchAfter'), 0]]) {
+  sel.replaceChildren(
+    ...Array.from({ length: 11 - from }, (_, i) => {
+      const n = i + from;
+      const o = document.createElement('option');
+      o.value = String(n);
+      o.textContent = sel.id === 'bellPeriods' ? n + '교시까지' : n ? n + '교시' : '없음';
+      return o;
+    })
+  );
+}
+$('bfLunchAfter').value = '4';
+
+// 칸 값 → { periods, days, len } (보이지 않는 교시의 값도 그대로 둠)
+function readBellGrid() {
+  const days = (bellData?.days || Array.from({ length: 5 }, () => Array(10).fill(''))).map((row) => row.slice());
+  for (let d = 0; d < 5; d++) {
+    for (let p = 0; p < bellPeriods; p++) {
+      const inp = document.getElementById('bell-' + p + '-' + d);
+      if (inp) days[d][p] = normTime(inp.value);
+    }
+  }
+  const len = [0, 1, 2, 3, 4].map((d) => {
+    const v = Math.round(Number(document.getElementById('bell-len-' + d)?.value));
+    return v >= 10 && v <= 180 ? v : 45;
+  });
+  return { periods: bellPeriods, days, len };
+}
+// 시각이 잘못됐거나 앞 교시보다 이르면 빨간 칸
+function checkBellGrid() {
+  let bad = 0;
+  for (let d = 0; d < 5; d++) {
+    let prev = -1;
+    for (let p = 0; p < bellPeriods; p++) {
+      const inp = document.getElementById('bell-' + p + '-' + d);
+      if (!inp) continue;
+      const raw = inp.value.trim();
+      const t = normTime(raw);
+      const wrong = (raw && !t) || (t && toMin(t) <= prev);
+      inp.classList.toggle('bad', !!wrong);
+      if (wrong) bad++;
+      if (t) prev = toMin(t);
+    }
+  }
+  return bad;
+}
+function renderBellGrid(days, len) {
+  const head = document.createElement('tr');
+  head.append(document.createElement('th'));
+  for (const d of MY_DAYS) {
+    const th = document.createElement('th');
+    th.textContent = d;
+    head.append(th);
+  }
+  const rows = [head];
+  for (let p = 0; p < bellPeriods; p++) {
+    const tr = document.createElement('tr');
+    const no = document.createElement('td');
+    no.className = 'p';
+    no.textContent = p + 1;
+    tr.append(no);
+    for (let d = 0; d < 5; d++) {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.id = 'bell-' + p + '-' + d;
+      inp.type = 'text';
+      inp.maxLength = 8;
+      inp.placeholder = '--:--';
+      inp.value = days?.[d]?.[p] || '';
+      inp.onchange = () => {
+        const t = normTime(inp.value);
+        if (t) inp.value = t;
+        checkBellGrid();
+      };
+      inp.onkeydown = (e) => {
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        document.getElementById('bell-' + (p + 1) + '-' + d)?.focus(); // Enter → 아래 칸
+      };
+      td.append(inp);
+      tr.append(td);
+    }
+    rows.push(tr);
+  }
+  const tr = document.createElement('tr');
+  tr.className = 'len';
+  const lab = document.createElement('td');
+  lab.className = 'p';
+  lab.textContent = '분';
+  lab.title = '수업 시간(분)';
+  tr.append(lab);
+  for (let d = 0; d < 5; d++) {
+    const td = document.createElement('td');
+    const inp = document.createElement('input');
+    inp.id = 'bell-len-' + d;
+    inp.type = 'number';
+    inp.min = '10';
+    inp.max = '180';
+    inp.title = MY_DAYS[d] + '요일 수업 시간(분)';
+    inp.value = String(len?.[d] || 45);
+    td.append(inp);
+    tr.append(td);
+  }
+  rows.push(tr);
+  $('bellGrid').replaceChildren(...rows);
+  checkBellGrid();
+}
+function renderBellOptions(b) {
+  $('optBellNotify').checked = b.notify;
+  fillLeads($('optBellLead'), b.leads, b.lead, '정각에');
+  $('optBellLead').disabled = !b.notify;
+  const src = $('optBellSource');
+  const opts = [['', '자동 (시간표 창에서 고른 교사 → 내 시간표)'], ['my', '✏ 내 시간표 (직접 입력)' + (b.myEmpty ? ' — 아직 비어 있음' : '')]];
+  for (const t of [...(b.teachers || [])].sort((a, c) => a.name.localeCompare(c.name, 'ko'))) {
+    opts.push(['teacher:' + t.id, `📅 ${t.name} 선생님 (컴시간 알리미)`]);
+  }
+  src.replaceChildren(
+    ...opts.map(([v, text]) => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = text;
+      return o;
+    })
+  );
+  src.value = b.source || '';
+  src.disabled = !b.notify;
+}
+async function loadBell() {
+  const r = await window.gt.bellGet();
+  if (!r.ok) return;
+  bellData = r.data;
+  bellPeriods = bellData.periods;
+  $('bellPeriods').value = String(bellPeriods);
+  renderBellGrid(bellData.days, bellData.len);
+  renderBellOptions(bellData);
+}
+$('bellPeriods').onchange = () => {
+  const cur = readBellGrid();
+  bellData = { ...bellData, ...cur };
+  bellPeriods = Number($('bellPeriods').value);
+  renderBellGrid(cur.days, cur.len);
+};
+$('bfApply').onclick = () => {
+  const first = normTime($('bfFirst').value);
+  if (!first) return bellSay('⚠ 1교시 시작 시각을 확인해 주세요 (예: 9:00)');
+  const num = (id, lo, hi, def) => {
+    const v = Math.round(Number($(id).value));
+    return v >= lo && v <= hi ? v : def;
+  };
+  const len = num('bfLen', 10, 120, 45);
+  const rest = num('bfRest', 0, 60, 10);
+  const lunch = num('bfLunch', 0, 120, 50);
+  const after = Number($('bfLunchAfter').value);
+  const cur = readBellGrid();
+  const times = [];
+  for (let p = 0, t = toMin(first); p < bellPeriods; p++) {
+    times.push(fromMin(t));
+    t += len + (p + 1 === after ? lunch : rest);
+  }
+  const which = $('bfDay').value === 'all' ? [0, 1, 2, 3, 4] : [Number($('bfDay').value)];
+  for (const d of which) {
+    for (let p = 0; p < bellPeriods; p++) cur.days[d][p] = times[p];
+    cur.len[d] = len;
+  }
+  bellData = { ...bellData, ...cur };
+  renderBellGrid(cur.days, cur.len);
+  bellSay('채웠어요. 확인하고 「저장」을 눌러 주세요.');
+};
+$('bellCopyMon').onclick = () => {
+  const cur = readBellGrid();
+  for (let d = 1; d < 5; d++) {
+    cur.days[d] = cur.days[0].slice();
+    cur.len[d] = cur.len[0];
+  }
+  bellData = { ...bellData, ...cur };
+  renderBellGrid(cur.days, cur.len);
+  bellSay('월요일 시각을 복사했어요. 「저장」을 눌러 주세요.');
+};
+$('bellClear').onclick = () => {
+  if (!confirm('입력한 수업 시각을 모두 지울까요?')) return;
+  const empty = Array.from({ length: 5 }, () => Array(10).fill(''));
+  bellData = { ...bellData, days: empty };
+  renderBellGrid(empty, readBellGrid().len);
+};
+$('bellSave').onclick = async () => {
+  if (checkBellGrid()) return bellSay('⚠ 빨간 칸을 확인해 주세요 (시각이 잘못됐거나 앞 교시보다 일러요)');
+  const r = await window.gt.bellSet(readBellGrid());
+  if (!r.ok) return bellSay('⚠ ' + r.error);
+  bellData = { ...bellData, ...r.data };
+  renderBellGrid(bellData.days, bellData.len);
+  bellSay('✅ 저장했어요');
+};
+async function saveBellOptions() {
+  const r = await window.gt.bellSet({
+    notify: $('optBellNotify').checked,
+    lead: Number($('optBellLead').value),
+    source: $('optBellSource').value,
+  });
+  if (!r.ok) return setStatus('⚠ ' + r.error, true);
+  bellData = { ...bellData, ...r.data };
+  renderBellOptions(bellData);
+  setStatus('✅ 수업 알림 설정을 저장했어요');
+}
+for (const id of ['optBellNotify', 'optBellLead', 'optBellSource']) $(id).onchange = saveBellOptions;
 
 // ---------- 명렬표 (명단 고치기) ----------
 let rDraft = []; // [{ no, name }]

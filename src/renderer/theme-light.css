@@ -67,6 +67,11 @@ html[data-theme="light"] .tt td.off-label { color: #d93025; }
 html[data-theme="light"] button.week { color: #5f6368; }
 html[data-theme="light"] button.week:hover { color: #202124; }
 html[data-theme="light"] button.week.other { color: #e37400; }
+html[data-theme="light"] .tt td.c.now { background: rgba(26, 115, 232, 0.26); box-shadow: inset 0 0 0 2px #1a73e8; }
+html[data-theme="light"] .tt td.c.next { box-shadow: inset 0 0 0 1px rgba(26, 115, 232, 0.55); }
+html[data-theme="light"] .tt td.p.now,
+html[data-theme="light"] .tt td.p.next { color: #1a73e8; }
+html[data-theme="light"] .now-line { color: #3c4043; }
 
 /* 급식 (주황 강조색 유지) */
 html[data-theme="light"] .titlebar:has(.school) { background: rgba(242, 132, 36, 0.14); }
@@ -187,6 +192,12 @@ html[data-theme="light"] body.cal .more { color: #5f6368; }
 html[data-theme="light"] body.cal .event .sub { color: #5f6368; }
 html[data-theme="light"] body.cal .tag { border-color: rgba(0, 0, 0, 0.18); color: #5f6368; }
 html[data-theme="light"] body.cal .cell.selected { background: rgba(0, 0, 0, 0.04); }
+html[data-theme="light"] body.cal .times input { background: #f1f3f4; border-color: rgba(0, 0, 0, 0.12); color: #202124; color-scheme: light; }
+html[data-theme="light"] body.cal .times input:focus { border-color: #188038; }
+html[data-theme="light"] body.cal .dd { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.1); }
+html[data-theme="light"] body.cal .dd:hover { background: rgba(0, 0, 0, 0.08); }
+html[data-theme="light"] body.cal .dd.soon { background: rgba(30, 142, 62, 0.12); border-color: rgba(30, 142, 62, 0.35); }
+html[data-theme="light"] body.cal .dd.soon .dd-n { color: #137333; }
 
 
 

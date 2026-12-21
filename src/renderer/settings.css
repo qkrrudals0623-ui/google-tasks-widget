@@ -78,6 +78,28 @@ button.primary:disabled, button.link:disabled { opacity: 0.5; cursor: default; }
 .my-grid th { font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
 .my-grid td.p { width: 28px; text-align: center; color: var(--muted); font-size: 12px; }
 .my-grid input { width: 100%; padding: 6px 4px; text-align: center; font-size: 12px; }
+.bell-grid tr.len td { padding-top: 4px; }
+.bell-grid tr.len input { padding: 4px; }
+.bell-grid input.bad { border-color: #d93025; background: rgba(217, 48, 37, 0.08); }
+
+/* 알림·수업 시간 */
+.inline { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.row .btns { display: inline-flex; align-items: center; gap: 10px; }
+input[type="time"], input[type="number"] {
+  background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; outline: none;
+}
+html[data-theme="dark"] input[type="time"] { color-scheme: dark; }
+input:disabled, select:disabled { opacity: 0.5; }
+.time-in { width: 112px; }
+.bell-fill {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  margin: 8px 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--panel); font-size: 12px;
+}
+.bell-fill .bf-title { font-weight: 700; }
+.bell-fill label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.bell-fill input[type="text"] { width: 58px; padding: 4px 6px; text-align: center; }
+.bell-fill input[type="number"] { width: 52px; }
+.bell-fill select { padding: 3px 4px; }
 .foot { display: flex; justify-content: space-between; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--panel); min-height: 34px; }
 
 /* 명렬표 편집 */

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>알림</title>
+  <link rel="stylesheet" href="notice.css" />
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="theme-light.css" />
+  <link rel="stylesheet" href="theme-dark.css" />
+</head>
+<body>
+  <!-- Windows 알림을 띄우지 못할 때 대신 보이는 작은 팝업 (12초 뒤 저절로 닫힘, 누르면 해당 위젯 열기) -->
+  <div id="box" class="card notice">
+    <button id="btnX" class="x" type="button" title="닫기">✕</button>
+    <div id="nTitle" class="n-title"></div>
+    <div id="nBody" class="n-body"></div>
+  </div>
+  <script src="notice.js"></script>
+</body>
+</html>

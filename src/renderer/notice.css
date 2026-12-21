@@ -1,0 +1,23 @@
+/* 대신 띄우는 알림 팝업 (기본 = 어두운 색, 라이트/다크는 theme-*.css가 .card 색을 덮어씀) */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: transparent; color: #ececec;
+  font-size: 13px; font-weight: 500; user-select: none;
+}
+.card {
+  position: absolute; inset: 4px;
+  padding: 10px 30px 10px 14px; cursor: pointer;
+  background: rgba(30, 30, 30, var(--card-alpha, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.n-title { font-weight: 700; font-size: 14px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n-body { font-size: 12.5px; line-height: 18px; white-space: pre-line; opacity: 0.85; overflow: hidden; max-height: 90px; }
+.x {
+  position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: 0.6; cursor: pointer; font-size: 12px;
+}
+.x:hover { opacity: 1; background: rgba(128, 128, 128, 0.2); }
+html[data-theme="light"] body { color: #202124; }

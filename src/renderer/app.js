@@ -236,6 +236,8 @@ function saveCache() {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify({ lists: state.lists, tasks }));
   } catch {}
+  // 마감 알림이 가장 최신 할 일로 계산되도록 (완료·수정·삭제 바로 반영)
+  window.gt.tasksSeen?.(state.listId, tasks[state.listId].map(({ id, title, due, notes, status }) => ({ id, title, due, notes, status })));
 }
 function cachedTasks(listId) {
   return readCache()?.tasks?.[listId] || null;

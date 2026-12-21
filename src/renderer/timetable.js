@@ -36,7 +36,9 @@ function render(tt) {
   const rows = [head];
   for (let p = 0; p < tt.periods; p++) {
     const tr = el('tr');
-    tr.append(el('td', 'p', String(p + 1)));
+    const no = el('td', 'p', String(p + 1));
+    no.dataset.p = p;
+    tr.append(no);
     tt.days.forEach((d, i) => {
       if (d.off) {
         if (p === 0) {
@@ -48,6 +50,8 @@ function render(tt) {
       }
       const items = tt.cells[p][i];
       const td = el('td', 'c' + (d.date === today ? ' today' : '') + (items.length ? '' : ' empty'));
+      td.dataset.p = p;
+      td.dataset.d = i;
       for (const it of items) {
         td.append(el('div', 's', it.subject), el('div', 't', it.sub));
         td.title = items.map((x) => `${x.subject} ${x.sub}`).join('\n');
@@ -65,7 +69,51 @@ function render(tt) {
   $('prevWeek').disabled = i <= 0;
   $('nextWeek').disabled = i >= tt.weekIndexes.length - 1;
   showMsg('');
+  shown = tt;
+  markNow();
 }
+
+// ---------- 지금 수업 (설정 > 시간표 > 수업 시간에서 교시 시각을 넣은 경우) ----------
+let shown = null; // 지금 그려 둔 시간표
+let bell = null; // { has, days: [월..금][교시] {p, s, e}|null } (분 단위)
+const hhmm = (n) => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
+async function loadBell() {
+  const r = await window.gt.ttBell();
+  bell = r.ok ? r.data : null;
+  markNow();
+}
+function markNow() {
+  const grid = $('grid');
+  for (const x of grid.querySelectorAll('.now, .next')) x.classList.remove('now', 'next');
+  const line = $('nowLine');
+  line.classList.add('hidden');
+  if (!bell?.has || !shown || $('grid').classList.contains('hidden')) return;
+  const now = new Date();
+  const di = (now.getDay() + 6) % 7; // 월=0
+  const day = shown.days[di];
+  if (di > 4 || !day || day.off || day.date !== todayStr()) return; // 주말·휴일·다른 주
+  const m = now.getHours() * 60 + now.getMinutes();
+  const sch = (bell.days[di] || []).filter((x) => x && x.p < shown.periods);
+  if (!sch.length) return;
+  const cur = sch.find((x) => x.s <= m && m < x.e);
+  const next = sch.find((x) => x.s > m);
+  const what = (p) => (shown.cells[p]?.[di] || []).map((it) => `${it.subject} ${it.sub}`.trim()).join(', ');
+  const target = cur || next;
+  if (target) {
+    const cls = cur ? 'now' : 'next';
+    grid.querySelector(`td.c[data-p="${target.p}"][data-d="${di}"]`)?.classList.add(cls);
+    grid.querySelector(`td.p[data-p="${target.p}"]`)?.classList.add(cls);
+  }
+  let text = '';
+  if (cur) text = `지금 ${cur.p + 1}교시${what(cur.p) ? ' · ' + what(cur.p) : ''} · ${hhmm(cur.e)}까지`;
+  else if (next) text = `다음 ${next.p + 1}교시 ${hhmm(next.s)} · ${what(next.p) || '빈 시간'}`;
+  else if (m >= sch[sch.length - 1].e) text = '오늘 수업 끝';
+  if (text) {
+    line.textContent = text;
+    line.classList.remove('hidden');
+  }
+}
+setInterval(markNow, 30 * 1000);
 
 async function load(weekIndex = state.week) {
   if (!state.sel) {
@@ -164,8 +212,11 @@ window.gt.onPinChanged(renderPin);
 
 $('btnClose').onclick = () => window.gt.ttClose(id);
 
-// 알리미가 새 시간표를 받았을 때, 그리고 날짜가 바뀌었을 때 갱신
-window.gt.onTtChanged(() => load(state.week === state.currentWeek ? null : state.week));
+// 알리미가 새 시간표를 받았을 때(교시 시각을 바꿨을 때도), 그리고 날짜가 바뀌었을 때 갱신
+window.gt.onTtChanged(() => {
+  loadBell();
+  load(state.week === state.currentWeek ? null : state.week);
+});
 let lastDay = todayStr();
 setInterval(() => {
   if (todayStr() !== lastDay) {
@@ -175,3 +226,4 @@ setInterval(() => {
 }, 60 * 1000);
 
 init();
+loadBell();
