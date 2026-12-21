@@ -15,6 +15,7 @@
 | 🍱 급식 (NEIS) | `src/renderer/meal.*`, `src/neisApi.js`의 급식·학교 검색 |
 | 🗓 학사일정 (NEIS) | `src/renderer/calendar.*`, `src/neisApi.js`의 학사일정 |
 | 📋 명렬표 | `src/renderer/roster.*`, `src/xlsx.js` |
+| 🤖 AI 사용량 | `src/aiUsage.js`, `src/renderer/usage.*` |
 | 📨 메신저 쪽지 → 할 일 | `src/messenger/*`, 설정 화면의 📨 부분 |
 | 총괄(메인) | `src/main.js` 뼈대, `src/preload.js`, 설정 화면 공통, `style.css`, `fonts.css`, `theme-*.css`, `package.json`, `.github/`, `README.md`, 배포 |
 

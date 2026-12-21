@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-21, v1.20.0 작업 완료 · 배포 전)
+# HANDOFF — 학교 위젯 (2026-12-21, v1.20.0 배포 · AI 사용량 위젯은 미배포)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -21,7 +21,7 @@
 | 화면 미리보기(권장) | 임시 폴더에 `src/renderer`를 복사하고, 가짜 `window.cal` 등을 노출하는 preload로 창 하나만 띄워 `capturePage()` → PNG 확인. 한 프로세스에 창 여러 개를 연달아 띄우면 로드 실패하므로 **보기마다 프로세스 1개** |
 | 배포 | 커밋 → `npm version patch|minor -m "Release v%s"` → `git push origin main v<버전>` (**`--follow-tags` 금지**: 자동 정리로 지운 옛 태그가 되살아남). Actions가 설치 파일 빌드 → Releases 게시 → 최신 10개만 남기고 정리 |
 | 커밋 메시지 | PowerShell에서 큰따옴표 섞인 메시지는 깨짐 → 임시 파일에 써서 `git commit -F` |
-| 빌드 확인 | API는 학교망에서 호출 제한 걸림 → `https://github.com/<repo>/actions` 페이지의 `aria-label="... Run N of Release ..."`를 curl로 확인 |
+| 빌드 확인 | API는 학교망에서 호출 제한 걸림 → `https://github.com/<repo>/actions` 페이지의 `aria-label="... Run N of Release ..."`를 curl로 확인. 상태 글: `queued` → `currently running` → `completed successfully`(기다릴 때는 completed/fail이 나올 때까지). 끝나면 `releases/expanded_assets/v<버전>`에 설치 파일·`latest.yml`이 있는지 확인 |
 
 ## 주요 파일
 | 파일 | 역할 |
@@ -35,6 +35,7 @@
 | `src/renderer/timetable.*`, `src/comcigan.js` | 컴시간 알리미 PC 데이터(`dat\tmp\*.kim`) 읽어 시간표 |
 | `src/renderer/meal.*` | 나이스 급식 |
 | `src/renderer/roster.*`, `src/xlsx.js` | 명렬표(이 PC에만 저장), 엑셀 양식 작성 |
+| `src/aiUsage.js`, `src/renderer/usage.*` | 🤖 AI 사용량 창(이 PC 기록에서 숫자만 읽음) |
 | `src/messenger/collect.ps1`, `index.js` | 📨 아이좋아 메신저 쪽지 수집 → PC의 Claude Code/Codex가 분류 → Tasks 반영 |
 | `src/renderer/fonts.css`, `theme-light.css`, `theme-dark.css` | 글꼴 10종, 라이트/다크(다크는 무채색) |
 | `scripts/make-icon.js`, `scripts/check.js` | 아이콘 생성, 배포 전 점검 |
@@ -69,6 +70,7 @@
 - C: 드라이브 여유 공간이 적었던 적 있음(0.5GB). 저장 실패 시 파일이 잘리지 않았는지 `node scripts/check.js`로 확인.
 - 학교망: HTTPS 검사 프록시가 있어 Node 기본 fetch 대신 Electron `net.fetch` 사용. winget msstore 소스는 인증서 오류.
 - `.git/packed-refs.lock`이 남아 태그 작업이 실패하면, git 프로세스가 없는지 확인 후 0바이트 잠금 파일만 삭제.
+  (며칠째 떠 있는 `git ... --no-optional-locks rev-parse --abbrev-ref HEAD` 프로세스는 다른 도구가 남긴 읽기 전용이라 잠금과 무관 — 그대로 둠. 2026-12-21 배포 때 12/16자 빈 잠금 파일을 지웠음)
 
 ## 2026-12-17 (v1.15.0 배포) 작업
 - **글꼴 교체**: 기존 글꼴 삭제, 수트(기본)·나눔스퀘어 네오·본고딕(Noto Sans KR 가변)·Noto Serif KR(가변)·넥슨 Lv.2 고딕·그리운 몽토리체만 남김. `FONTS`(main.js)·`fonts.css`·`fonts/<폴더>`. 예전에 고른 글꼴은 수트로 돌아감.
@@ -102,7 +104,7 @@
 - 쪽지 AI 정보: 교사 고르기에 "✏ 내 시간표" 항상 표시(`ttTeacher==='my'`), `teacherTimetableText('my')`가 입력한 시간표를 글로 변환. 저장하면 선택돼 있을 때 시간표 글도 갱신.
 - 배포 때 changelog.json의 "1.19.0" 항목은 이미 써 둠(버전을 minor로 올릴 때 그대로 사용). 미확인: 실제 설치본에서 알리미가 없는 PC 동작.
 
-## v1.20.0 (2026-12-21 작업, changelog "1.20.0" 써 둠 — `npm version minor`로 배포)
+## v1.20.0 (2026-12-21 배포 — Release Run 30 성공, 설치 파일·latest.yml 확인)
 사용자 요청: 추천 6개 중 4번(명렬표 랜덤 뽑기·모둠) 빼고 전부. 1번은 "요일마다 수업 시간이 다를 수 있음".
 - **수업 시간·수업 알림**: `settings.bell` (`src/bell.js` normBell): days[월..금][교시 0..9]='HH:MM', len[요일]=수업 분, notify, lead(분 전), source(''=자동|'my'|'teacher:번호'). 설정 > 시간표: 표 입력(「1:20」→13:20 오후 처리), ⚡자동 채우기(1교시·수업·쉬는 시간·점심), 월요일 복사, 잘못된/거꾸로 된 칸은 빨강. 시간표 위젯: 지금 교시 테두리·다음 교시 점선 + 아래 한 줄(`#nowLine`). IPC `tt-bell`/`tt-bell-get`/`tt-bell-set`.
 - **알림**: `src/notifier.js`(Windows 알림, 실패하면 `renderer/notice.*` 팝업 12초) + `src/reminders.js`(20초마다). 수업: 빈 시간·주말·나이스 휴업일/공휴일(방학 포함)·이번 주가 아닌 시간표는 건너뜀. 할 일: 아침 요약(morningAt 뒤 하루 1회, 지난 기한 포함) + `[마감시간]` 있는 할 일은 lead분 전. 모든 목록을 20분마다 받고, 할 일 창이 `tasks-seen`으로 최신 목록을 보냄. `settings.notifySent`로 하루 중복 방지. 설정 > 공통 「🔔 알림 시험」.
@@ -114,3 +116,12 @@
 - 고친 버그: `myTt()`의 `/s+/`(영문 s가 공백으로 바뀜) → `/\s+/`. 캘린더 편집기 바깥 클릭 핸들러가 false를 돌려줘 안쪽 체크박스가 안 눌리던 문제(onclick에서 값을 돌려주지 말 것).
 - `scripts/check.js`가 settings·notice·whatsnew 화면 ID도 검사.
 - 확인한 것: 동기화 규칙 11가지(가짜 Google API), 알림 시각 계산, main.js를 가짜 electron으로 불러 새 IPC·백업 왕복 점검, 화면 미리보기(시간표·캘린더 월/주/일·편집기·설정 탭·팝업, 라이트/다크). **미확인**: 실제 구글 계정으로 캘린더 연동, 실제 Windows 알림 표시, 설치본에서의 동작.
+- **사용자에게 안내한 남은 일 (결과 아직 모름)**: ① ⚙ → 공통 → 업데이트 확인으로 v1.20.0 받기 ② 「🔔 알림 시험」으로 Windows 알림이 뜨는지 ③ Google Cloud 콘솔에서 Calendar API 「사용」(위젯 프로젝트 소유 계정으로) ④ ⚙ → 캘린더 → 구글 캘린더 연결(캘린더 항목 체크). 문제가 있으면 화면 문구를 알려 달라고 함.
+
+## AI 사용량 위젯 (2026-12-21 작업, **아직 배포 안 함** — 사용자가 "배포해줘"라고 하면 minor로 1.21.0, changelog.json "1.21.0" 항목은 이미 써 둠)
+- `src/aiUsage.js`(main에서 실행): **대화 내용은 안 읽고 숫자만.**
+  - Codex(GPT): `~/.codex/sessions/YYYY/MM/DD/*.jsonl` 최신 파일 끝부분(768KB)에서 마지막 `token_count` 줄의 `rate_limits` → primary(5시간)·secondary(주간) `used_percent`, `resets_at`(초), `plan_type`. 리셋 시각이 지났으면 0%로 표시.
+  - Claude Code: `~/.claude/projects/**/*.jsonl`(8일 안에 바뀐 파일)의 assistant 줄 `message.usage` → 토큰(input+output+cache_creation, cache_read 제외), `message.id`로 중복 제거. 5시간 구간은 첫 메시지 시각을 정시로 내린 때부터 5시간(ccusage 방식, **추정**). **한도 %는 PC에 없음** → 「사이트 ↗」(claude.ai/settings/usage). 파일별로 읽은 위치를 기억해 늘어난 부분만 읽음(첫 계산 약 0.5초, 이후 약 0.02초).
+  - Gemini: Gemini CLI 기록(`~/.gemini/tmp/*/chats/*.json`)이 있으면 대화 수만. 데스크톱·웹 앱은 PC에 기록이 없음(이 PC는 Antigravity 설정만 있어 "기록 없음").
+- 창: `usage.html/js/css`(무채색, 70%↑ 주황·90%↑ 빨강), 60초마다·포커스 때 새로고침. 「사이트 ↗」는 main의 `USAGE_SITES` 주소만 엶. main: `settings.usage {open,bounds}`, `createUsageWindow/showUsage/hideUsage`, IPC `usage-get/usage-hide/usage-open-site`, 트레이 「🤖 AI 사용량」, 설정 > 공통 「AI 사용량 위젯 켜기」(`optUsage`, `set-widget usage`), preload `window.usage`. `scripts/check.js`에 usage 화면 추가.
+- 확인: 이 PC 실제 기록으로 계산(Codex 주간 4%·5시간 0%, Claude 오늘 약 1.6M 토큰), 실제 숫자로 창 미리보기(다크·라이트) 캡처 확인, `node scripts/check.js` 통과. **미확인**: 설치본에서 창 켜고 끄기·트레이·설정 체크박스 실제 동작, 「사이트 ↗」 열기.

@@ -28,6 +28,7 @@ const R = path.join(root, 'src', 'renderer');
 const pairs = {
   'app.js': 'index.html', 'calendar.js': 'calendar.html', 'roster.js': 'roster.html', 'meal.js': 'meal.html',
   'timetable.js': 'timetable.html', 'settings.js': 'settings.html', 'notice.js': 'notice.html', 'whatsnew.js': 'whatsnew.html',
+  'usage.js': 'usage.html',
 };
 for (const [js, html] of Object.entries(pairs)) {
   if (!fs.existsSync(path.join(R, js))) continue;

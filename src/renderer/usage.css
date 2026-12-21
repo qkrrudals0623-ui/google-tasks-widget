@@ -1,0 +1,71 @@
+/* 🤖 AI 사용량 창 (기본 = 어두운 무채색, 라이트는 theme-light.css 의 body.usage 규칙) */
+* { box-sizing: border-box; }
+input, select, button, textarea { font-family: inherit; }
+html, body {
+  margin: 0; height: 100%; background: transparent;
+  font-family: "Malgun Gothic", sans-serif; font-weight: 500; font-size: 13px;
+  color: #ececec; user-select: none; overflow: hidden;
+}
+.hidden { display: none !important; }
+.muted { color: #9a9a9a; font-size: 11px; }
+
+.card {
+  position: absolute; inset: 6px; display: flex; flex-direction: column;
+  background: rgba(30, 30, 30, var(--card-alpha, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5); overflow: hidden;
+}
+.titlebar {
+  display: flex; align-items: center; gap: 4px; padding: 7px 8px 6px 12px;
+  background: rgba(255, 255, 255, 0.06); -webkit-app-region: drag;
+}
+.titlebar button { -webkit-app-region: no-drag; }
+.u-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.actions { display: flex; gap: 2px; flex: none; }
+button.icon {
+  width: 24px; height: 24px; border: none; border-radius: 6px; padding: 0;
+  background: transparent; color: #b5b5b5; font-size: 13px; cursor: pointer;
+}
+button.icon:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+#btnPin { filter: grayscale(1); opacity: 0.55; font-size: 12px; }
+#btnPin.on { filter: none; opacity: 1; background: rgba(255, 255, 255, 0.14); }
+#btnRefresh.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+button.link { background: none; border: none; color: #c4c4c4; cursor: pointer; font-size: 11px; padding: 0; }
+button.link:hover { color: #fff; text-decoration: underline; }
+
+.view { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 10px; display: flex; flex-direction: column; gap: 8px; }
+
+.ai { padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.045); }
+.ai-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.ai-name { font-weight: 700; font-size: 13px; }
+.badge {
+  font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2); color: #c4c4c4; letter-spacing: 0.3px;
+}
+.site { margin-left: auto; }
+
+/* 막대 */
+.bar { margin-bottom: 6px; }
+.bar .row { display: flex; align-items: center; gap: 8px; }
+.lab { flex: none; width: 34px; font-size: 11px; color: #b5b5b5; }
+.track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.fill { height: 100%; border-radius: 4px; background: #d6d6d6; transition: width 0.4s; }
+.fill.warn { background: #f4a340; }
+.fill.danger { background: #ef6a5e; }
+.pct { flex: none; width: 34px; text-align: right; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sub { margin: 2px 0 0 42px; font-size: 10.5px; color: #9a9a9a; }
+
+/* 숫자 줄 */
+.stat { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.stat .num { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat.big .num { font-size: 15px; }
+.stat .sub2 { font-size: 10.5px; color: #9a9a9a; margin-left: auto; white-space: nowrap; }
+.foot { margin-top: 4px; font-size: 10.5px; }
+.alert { font-size: 11px; color: #ef6a5e; font-weight: 700; margin: 2px 0; }
+.empty { padding: 2px 0; }
+
+footer { padding: 0 12px 6px; min-height: 16px; font-size: 10.5px; display: flex; align-items: center; }
+
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); border-radius: 3px; }

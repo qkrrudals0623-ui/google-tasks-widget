@@ -6,6 +6,7 @@ const api = require('./tasksApi');
 const comcigan = require('./comcigan');
 const neis = require('./neisApi');
 const messenger = require('./messenger');
+const aiUsage = require('./aiUsage');
 const bellLib = require('./bell');
 const notifier = require('./notifier');
 const { createReminders, normTaskNotify, TASK_LEADS } = require('./reminders');
@@ -94,6 +95,7 @@ function loadSettings() {
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
+  settings.usage = { open: false, bounds: null, ...settings.usage }; // 🤖 AI 사용량 창
   settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', dday: true, ddayAuto: true, ...settings.calendar };
   settings.bell = bellLib.normBell(settings.bell);
   settings.taskNotify = normTaskNotify(settings.taskNotify);
@@ -582,6 +584,75 @@ function hideRoster() {
   prefsChanged();
 }
 
+// ---------- 🤖 AI 사용량 창 (src/aiUsage.js가 이 PC 기록에서 숫자만 읽음) ----------
+let usageWin = null;
+const usageAlive = () => usageWin && !usageWin.isDestroyed();
+// "사이트 ↗" 버튼이 여는 공식 사용량 페이지 (정해 둔 주소만)
+const USAGE_SITES = {
+  codex: 'https://chatgpt.com/codex/settings/usage',
+  claude: 'https://claude.ai/settings/usage',
+  gemini: 'https://gemini.google.com/',
+};
+
+function createUsageWindow() {
+  let b = settings.usage.bounds;
+  if (!b || !boundsVisible(b)) {
+    const wa = screen.getPrimaryDisplay().workArea;
+    b = { width: 290, height: 420, x: wa.x + wa.width - 1260, y: wa.y + 20 };
+  }
+  usageWin = new BrowserWindow({
+    ...b,
+    minWidth: 230,
+    minHeight: 220,
+    frame: false,
+    transparent: true,
+    resizable: true,
+    skipTaskbar: true,
+    alwaysOnTop: settings.alwaysOnTop,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  usageWin.loadFile(path.join(__dirname, 'renderer', 'usage.html'));
+  usageWin.once('ready-to-show', () => usageWin.showInactive());
+  const remember = () => {
+    if (usageAlive() && !usageWin.isMinimized()) {
+      settings.usage.bounds = usageWin.getBounds();
+      saveSettings();
+    }
+  };
+  usageWin.on('moved', remember);
+  usageWin.on('resized', remember);
+  usageWin.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      hideUsage();
+    }
+  });
+  usageWin.on('closed', () => (usageWin = null));
+}
+
+function showUsage() {
+  if (!usageAlive()) createUsageWindow();
+  else {
+    usageWin.show();
+    usageWin.focus();
+  }
+  settings.usage.open = true;
+  saveSettings();
+  prefsChanged();
+}
+
+function hideUsage() {
+  if (usageAlive()) usageWin.hide();
+  settings.usage.open = false;
+  saveSettings();
+  prefsChanged();
+}
+
 // ---------- calendar window (NEIS 학사일정) ----------
 // 학교는 급식 창과 같은 settings.meal.school 을 쓴다.
 // 일정은 월 단위로 userData\calendar-cache.json 에 저장 → 12시간마다 갱신, 오프라인이면 저장본 표시
@@ -1000,12 +1071,12 @@ async function backupImport() {
   return true;
 }
 
-const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
+const allWindows = () => [win, mealWin, rosterWin, usageWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
 // ---------- "Made by 우라늄" 문구: 보이는 위젯 중 가장 넓은 창 하나의 오른쪽 아래에만 ----------
 let creditId = null;
 function creditOwner() {
-  const cands = [win, mealWin, rosterWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed() && w.isVisible());
+  const cands = [win, mealWin, rosterWin, usageWin, calWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed() && w.isVisible());
   let best = null;
   let bestScore = -1;
   for (const w of cands) {
@@ -1294,6 +1365,12 @@ function buildTrayMenu() {
         click: (item) => (item.checked ? showRoster() : hideRoster()),
       },
       {
+        label: '🤖 AI 사용량',
+        type: 'checkbox',
+        checked: settings.usage.open,
+        click: (item) => (item.checked ? showUsage() : hideUsage()),
+      },
+      {
         label: '📅 시간표',
         type: 'checkbox',
         checked: ttOn(),
@@ -1515,6 +1592,14 @@ function registerIpc() {
   ipcMain.handle('roster-load', wrap(async () => ({ ...loadRoster(), alwaysOnTop: settings.alwaysOnTop })));
   ipcMain.handle('roster-save', wrap(async (data) => saveRoster(data)));
   ipcMain.on('roster-hide', () => hideRoster());
+
+  // 🤖 AI 사용량
+  ipcMain.handle('usage-get', wrap(async () => aiUsage.usage()));
+  ipcMain.on('usage-hide', () => hideUsage());
+  ipcMain.handle('usage-open-site', wrap(async (key) => {
+    const url = USAGE_SITES[key];
+    if (url) await require('electron').shell.openExternal(url);
+  }));
   // 엑셀 양식(.xlsx) 저장: 학번·이름 칸 + 지금 명단(있으면)
   ipcMain.handle('roster-template', wrap(async () => {
     const { dialog } = require('electron');
@@ -1557,6 +1642,7 @@ function registerIpc() {
     autoStart: isAutoStart(),
     mealOn: settings.meal.open,
     rosterOn: settings.roster.open,
+    usageOn: settings.usage.open,
     calOn: settings.calendar.open,
     ttOn: ttOn(),
     version: app.getVersion(),
@@ -1564,6 +1650,7 @@ function registerIpc() {
   ipcMain.handle('set-widget', wrap(async (name, on) => {
     if (name === 'meal') on ? showMeal() : hideMeal();
     if (name === 'roster') on ? showRoster() : hideRoster();
+    if (name === 'usage') on ? showUsage() : hideUsage();
     if (name === 'calendar') on ? showCal() : hideCal();
     if (name === 'timetable') setTimetableEnabled(on);
     if (name === 'timetable-add') addTimetable();
@@ -1838,6 +1925,7 @@ app.whenReady().then(() => {
   if (settings.ttEnabled) for (const c of settings.ttWindows) openTimetable(c);
   if (settings.meal.open) createMealWindow();
   if (settings.roster.open) createRosterWindow();
+  if (settings.usage.open) createUsageWindow();
   if (settings.calendar.open) createCalWindow();
   watchTimetableFiles();
   createTray();

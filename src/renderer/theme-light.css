@@ -209,3 +209,23 @@ html[data-theme="light"] {
 html[data-theme="light"] .modal { background: rgba(0, 0, 0, 0.25); }
 html[data-theme="light"] .modal-box input[type="date"] { color-scheme: light; }
 html[data-theme="light"] .ctx li.danger { color: #d93025; }
+
+/* 🤖 AI 사용량 창 */
+html[data-theme="light"] body.usage { color: #202124; }
+html[data-theme="light"] body.usage .card { background: rgba(255, 255, 255, var(--card-alpha, 0.96)); border-color: rgba(0, 0, 0, 0.1); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18); }
+html[data-theme="light"] body.usage .titlebar { background: rgba(0, 0, 0, 0.04); }
+html[data-theme="light"] body.usage button.icon { color: #5f6368; }
+html[data-theme="light"] body.usage button.icon:hover { background: rgba(0, 0, 0, 0.07); color: #202124; }
+html[data-theme="light"] body.usage #btnPin.on { background: rgba(0, 0, 0, 0.1); }
+html[data-theme="light"] body.usage button.link { color: #3c4043; }
+html[data-theme="light"] body.usage .ai { background: rgba(0, 0, 0, 0.035); }
+html[data-theme="light"] body.usage .badge { border-color: rgba(0, 0, 0, 0.2); color: #3c4043; }
+html[data-theme="light"] body.usage .lab,
+html[data-theme="light"] body.usage .sub,
+html[data-theme="light"] body.usage .sub2,
+html[data-theme="light"] body.usage .muted { color: #5f6368; }
+html[data-theme="light"] body.usage .track { background: rgba(0, 0, 0, 0.09); }
+html[data-theme="light"] body.usage .fill { background: #5f6368; }
+html[data-theme="light"] body.usage .fill.warn { background: #e8710a; }
+html[data-theme="light"] body.usage .fill.danger { background: #d93025; }
+html[data-theme="light"] body.usage .alert { color: #d93025; }
