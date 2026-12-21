@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-21, v1.20.0 배포 · AI 사용량 위젯은 미배포)
+# HANDOFF — 학교 위젯 (2026-12-21, v1.20.0 배포)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -35,7 +35,6 @@
 | `src/renderer/timetable.*`, `src/comcigan.js` | 컴시간 알리미 PC 데이터(`dat\tmp\*.kim`) 읽어 시간표 |
 | `src/renderer/meal.*` | 나이스 급식 |
 | `src/renderer/roster.*`, `src/xlsx.js` | 명렬표(이 PC에만 저장), 엑셀 양식 작성 |
-| `src/aiUsage.js`, `src/renderer/usage.*` | 🤖 AI 사용량 창(이 PC 기록에서 숫자만 읽음) |
 | `src/messenger/collect.ps1`, `index.js` | 📨 아이좋아 메신저 쪽지 수집 → PC의 Claude Code/Codex가 분류 → Tasks 반영 |
 | `src/renderer/fonts.css`, `theme-light.css`, `theme-dark.css` | 글꼴 10종, 라이트/다크(다크는 무채색) |
 | `scripts/make-icon.js`, `scripts/check.js` | 아이콘 생성, 배포 전 점검 |
@@ -118,10 +117,5 @@
 - 확인한 것: 동기화 규칙 11가지(가짜 Google API), 알림 시각 계산, main.js를 가짜 electron으로 불러 새 IPC·백업 왕복 점검, 화면 미리보기(시간표·캘린더 월/주/일·편집기·설정 탭·팝업, 라이트/다크). **미확인**: 실제 구글 계정으로 캘린더 연동, 실제 Windows 알림 표시, 설치본에서의 동작.
 - **사용자에게 안내한 남은 일 (결과 아직 모름)**: ① ⚙ → 공통 → 업데이트 확인으로 v1.20.0 받기 ② 「🔔 알림 시험」으로 Windows 알림이 뜨는지 ③ Google Cloud 콘솔에서 Calendar API 「사용」(위젯 프로젝트 소유 계정으로) ④ ⚙ → 캘린더 → 구글 캘린더 연결(캘린더 항목 체크). 문제가 있으면 화면 문구를 알려 달라고 함.
 
-## AI 사용량 위젯 (2026-12-21 작업, **아직 배포 안 함** — 사용자가 "배포해줘"라고 하면 minor로 1.21.0, changelog.json "1.21.0" 항목은 이미 써 둠)
-- `src/aiUsage.js`(main에서 실행): **대화 내용은 안 읽고 숫자만.**
-  - Codex(GPT): `~/.codex/sessions/YYYY/MM/DD/*.jsonl` 최신 파일 끝부분(768KB)에서 마지막 `token_count` 줄의 `rate_limits` → primary(5시간)·secondary(주간) `used_percent`, `resets_at`(초), `plan_type`. 리셋 시각이 지났으면 0%로 표시.
-  - Claude Code: `~/.claude/projects/**/*.jsonl`(8일 안에 바뀐 파일)의 assistant 줄 `message.usage` → 토큰(input+output+cache_creation, cache_read 제외), `message.id`로 중복 제거. 5시간 구간은 첫 메시지 시각을 정시로 내린 때부터 5시간(ccusage 방식, **추정**). **한도 %는 PC에 없음** → 「사이트 ↗」(claude.ai/settings/usage). 파일별로 읽은 위치를 기억해 늘어난 부분만 읽음(첫 계산 약 0.5초, 이후 약 0.02초).
-  - Gemini: Gemini CLI 기록(`~/.gemini/tmp/*/chats/*.json`)이 있으면 대화 수만. 데스크톱·웹 앱은 PC에 기록이 없음(이 PC는 Antigravity 설정만 있어 "기록 없음").
-- 창: `usage.html/js/css`(무채색, 70%↑ 주황·90%↑ 빨강), 60초마다·포커스 때 새로고침. 「사이트 ↗」는 main의 `USAGE_SITES` 주소만 엶. main: `settings.usage {open,bounds}`, `createUsageWindow/showUsage/hideUsage`, IPC `usage-get/usage-hide/usage-open-site`, 트레이 「🤖 AI 사용량」, 설정 > 공통 「AI 사용량 위젯 켜기」(`optUsage`, `set-widget usage`), preload `window.usage`. `scripts/check.js`에 usage 화면 추가.
-- 확인: 이 PC 실제 기록으로 계산(Codex 주간 4%·5시간 0%, Claude 오늘 약 1.6M 토큰), 실제 숫자로 창 미리보기(다크·라이트) 캡처 확인, `node scripts/check.js` 통과. **미확인**: 설치본에서 창 켜고 끄기·트레이·설정 체크박스 실제 동작, 「사이트 ↗」 열기.
+## 취소한 작업
+- 2026-12-21 「AI 사용량 한눈에 보기」(Codex·Claude Code·Gemini) 위젯을 만들었다가 사용자 요청으로 **취소·되돌림**(배포 안 함). 다시 하자고 하면 커밋 d9e21c1(`src/aiUsage.js`, `src/renderer/usage.*`)을 참고 — Codex는 `~/.codex/sessions` 기록에 공식 한도 %가 있고, Claude Code는 토큰만(한도 % 없음), Gemini는 PC 기록 없음.

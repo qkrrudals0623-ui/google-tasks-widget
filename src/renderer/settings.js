@@ -46,7 +46,6 @@ async function renderPrefs() {
   $('optMeal').checked = p.mealOn;
   $('optCalendar').checked = p.calOn;
   $('optRoster').checked = p.rosterOn;
-  $('optUsage').checked = !!p.usageOn;
   $('optTimetable').checked = p.ttOn;
   $('optPin').checked = p.alwaysOnTop;
   $('optAutoStart').checked = p.autoStart;
@@ -74,7 +73,6 @@ async function renderFonts() {
 $('optMeal').onchange = (e) => window.gt.setWidget('meal', e.target.checked);
 $('optCalendar').onchange = (e) => window.gt.setWidget('calendar', e.target.checked);
 $('optRoster').onchange = (e) => window.gt.setWidget('roster', e.target.checked);
-$('optUsage').onchange = (e) => window.gt.setWidget('usage', e.target.checked);
 $('optTimetable').onchange = (e) => window.gt.setWidget('timetable', e.target.checked);
 $('btnAddTimetable').onclick = (e) => {
   e.preventDefault();

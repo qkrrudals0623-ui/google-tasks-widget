@@ -165,16 +165,6 @@ contextBridge.exposeInMainWorld('cal', {
 });
 
 // 명렬표 창 (src/renderer/roster.js) 전용 API
-// 🤖 AI 사용량 창 (src/renderer/usage.js) 전용 API
-contextBridge.exposeInMainWorld('usage', {
-  get: () => ipcRenderer.invoke('usage-get'),
-  hide: () => ipcRenderer.send('usage-hide'),
-  openSite: (key) => ipcRenderer.invoke('usage-open-site', key),
-  pinned: () => ipcRenderer.invoke('pinned'),
-  setPinned: (on) => ipcRenderer.invoke('set-pinned', on),
-  onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, on) => cb(on)),
-});
-
 contextBridge.exposeInMainWorld('roster', {
   load: () => ipcRenderer.invoke('roster-load'),
   save: (data) => ipcRenderer.invoke('roster-save', data),
