@@ -126,7 +126,7 @@ async function load(weekIndex = state.week) {
     return;
   }
   if (r.data.empty) {
-    showMsg('내 시간표가 비어 있어요.\n⚙ 설정 > 시간표 탭에서 입력하세요');
+    showMsg('내 시간표가 비어 있어요.\n⚙ 설정의 「내 시간표 직접 입력」에서 입력하세요');
     $('weekLabel').textContent = '';
     return;
   }

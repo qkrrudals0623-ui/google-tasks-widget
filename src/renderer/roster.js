@@ -1,5 +1,5 @@
 // 명렬표 창. 학생 명단은 이 PC의 %APPDATA%\Google Tasks Widget\roster.json 에만 저장된다.
-// 보기 전용. 명단 추가·수정·삭제는 ⚙ 설정 > 명렬표 탭에서 한다.
+// 보기 전용. 명단 추가·수정·삭제는 ⚙ 설정(위젯별 > 명렬표)에서 한다.
 const $ = (id) => document.getElementById(id);
 
 const state = {

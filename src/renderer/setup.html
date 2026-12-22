@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+  <title>학교 위젯 처음 설정</title>
+  <link rel="stylesheet" href="fonts.css" />
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body class="setup">
+  <div class="su-dots"><i id="suDot1"></i><i id="suDot2"></i><i id="suDot3"></i></div>
+
+  <main class="pages">
+    <!-- 1단계: 학교 -->
+    <section id="su1" class="hidden">
+      <h2>1. 학교를 골라 주세요</h2>
+      <p class="su-lead">급식과 학사일정(캘린더)에 써요. 나중에 설정에서 바꿀 수 있고, 안 쓸 거면 건너뛰어도 돼요.</p>
+      <div id="suSchoolNow" class="su-ok"></div>
+      <form id="suSchoolForm" class="school-form">
+        <input id="suSchoolInput" type="text" placeholder="학교 이름 (예: 창원중앙고)" autocomplete="off" />
+        <button class="primary" type="submit">검색</button>
+      </form>
+      <ul id="suSchoolList" class="school-list"></ul>
+      <div id="suSchoolMsg" class="muted help"></div>
+    </section>
+
+    <!-- 2단계: Google 로그인 -->
+    <section id="su2" class="hidden">
+      <h2>2. Google에 로그인해 주세요</h2>
+      <p class="su-lead">할 일 목록(Google Tasks)을 불러오는 데 써요. 브라우저 창이 열리면 로그인하고 허용을 눌러 주세요.</p>
+      <div id="suLoginNow" class="su-ok"></div>
+      <div class="msg-actions">
+        <button id="suLogin" class="primary" type="button">Google로 로그인</button>
+      </div>
+      <div class="muted help">
+        「확인되지 않은 앱」이라는 안내가 나오면 <b>고급</b> → <b>이동</b>(안전하지 않음)을 눌러 계속하세요.
+        할 일을 안 쓰면 건너뛰어도 돼요.
+      </div>
+    </section>
+
+    <!-- 3단계: 위젯 -->
+    <section id="su3" class="hidden">
+      <h2>3. 쓸 위젯을 골라 주세요</h2>
+      <p class="su-lead">할 일은 기본으로 보여요. 나머지는 나중에 설정 &gt; 기본에서 켜고 끌 수 있어요.</p>
+      <label class="su-card"><input type="checkbox" id="suTimetable" />
+        <span>📅 시간표<br /><span class="su-sub">컴시간 알리미 또는 직접 입력</span></span></label>
+      <label class="su-card"><input type="checkbox" id="suMeal" />
+        <span>🍱 급식<br /><span class="su-sub">나이스 급식 식단 (학교 선택 필요)</span></span></label>
+      <label class="su-card"><input type="checkbox" id="suCalendar" />
+        <span>🗓 캘린더<br /><span class="su-sub">학사일정 + 내 일정 + D-day</span></span></label>
+      <label class="su-card"><input type="checkbox" id="suRoster" />
+        <span>📋 명렬표<br /><span class="su-sub">출석 체크용 반 명단 (이 PC에만 저장)</span></span></label>
+      <div class="muted help">끝내면 켠 위젯을 화면 오른쪽에 나란히 놓아 드려요.</div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <button id="suBack" class="link" type="button">← 이전</button>
+    <span id="suMsg" class="muted"></span>
+    <button id="suNext" class="primary" type="button">다음</button>
+  </footer>
+  <script src="setup.js"></script>
+</body>
+</html>

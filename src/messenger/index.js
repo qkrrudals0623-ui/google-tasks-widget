@@ -8,7 +8,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-// 새 목록(탭)을 만들지 않고 Google Tasks 기본 목록('내 할 일 목록')에 넣는다. '@default'는 API가 기본 목록을 가리키는 이름.
+// v1.14.0~1.21.x는 모든 쪽지를 기본 목록('@default' = 내 할 일 목록) 한 곳에 넣었다. 이제는 영역별 목록으로 나눠 넣고,
+// 기본 목록에 있던 예전 항목은 sync()가 영역 목록으로 옮긴다. ('@default'는 API가 기본 목록을 가리키는 이름)
 const TODO_LIST = '@default';
 const AREA_LIST = {
   '담임': '담임·학급',
@@ -19,16 +20,33 @@ const AREA_LIST = {
   '공문': '공문',
   '기타': '기타',
 };
-const LISTS = ['내가 할 일', '담임·학급', '수업·교과', '출결', '연수', '공문', '기타'];
+const LISTS = ['담임·학급', '수업·교과', '출결', '연수', '공문', '기타']; // 지금 쓰는 영역별 목록
+// 예전 규칙으로 들어간 항목이 있을 수 있는 목록 (여기에 있는 새 규칙 항목은 알맞은 영역 목록으로 옮김)
+const MOVABLE_LISTS = [...LISTS, '내가 할 일', TODO_LIST];
 const DEFAULT_LIST = '기타';
 // 예전 규칙의 목록 → 영역 (예전 형식 summary JSON 호환). 예전 목록에 이미 들어간 할 일은 옮기지 않는다.
 const OLD_LIST_AREA = { '메신저 쪽지': '기타', '들어야 할 연수': '연수·필수', '연수 안내': '연수·신청', '공문': '공문' };
 
-const areaOf = (it) => (AREA_LIST[it.area] ? it.area : OLD_LIST_AREA[it.list] || '기타');
+// AI가 '기타'로 둔(또는 영역을 안 쓴) 쪽지는 제목·내용의 낱말로 한 번 더 나눈다. 우선순위는 프롬프트와 같음: 연수 → 출결 → 담임 → 수업 → 공문
+const REFINE = [
+  ['연수·신청', /연수/],
+  ['출결', /출결|결석|지각|조퇴|체험\s*학습|출석\s*인정|질병\s*결/],
+  ['담임', /생활기록부|생기부|학생부|담임|학부모|진학|가정통신|학급/],
+  ['수업', /수업|수행\s*평가|지필|출제|교과|보강|교환\s*수업|시간표/],
+  ['공문', /공문|문서\s*번호|회신/],
+];
+function refineArea(it) {
+  const text = String(it.title || '') + ' ' + String(it.notes || '').slice(0, 150);
+  for (const [area, re] of REFINE) if (re.test(text)) return area;
+  return '기타';
+}
+const areaOf = (it) => {
+  const a = AREA_LIST[it.area] ? it.area : OLD_LIST_AREA[it.list] || '기타';
+  return a === '기타' ? refineArea(it) : a;
+};
 const isTodo = (it) => it.action_required !== false;
-// 분류된 쪽지는 모두 기본 목록 한 곳에 넣는다 (영역은 제목 앞 [영역] 표시로 구분).
-// 예전 영역별 목록(AREA_LIST)에 들어간 항목은 sync()가 기본 목록으로 옮긴다. (예전에 만든 '내가 할 일' 목록의 항목도 같이)
-const listOf = () => TODO_LIST;
+// 분류된 쪽지는 영역별 목록(담임·학급, 수업·교과, 출결, 연수, 공문, 기타)에 넣는다.
+const listOf = (it) => AREA_LIST[areaOf(it)];
 // 일반 대화·잡담 등 업무와 무관한 쪽지는 Tasks에 넣지 않는다
 const isSkipped = (it) => it.relevance === 'not_me' || it.relevance === 'chat';
 
@@ -380,6 +398,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
   · **영업·홍보**: 업체 홍보, 광고, 외부 설문·이벤트 안내
   · **일방적인 안내·요청**(공지, 공문 안내, 제출·회신·참석 요청, 일정 통보처럼 한 번 전하는 글)만 \`mine\`으로 분류합니다. 대화인지 헷갈리면 처리할 일(제출·회신·참석·기한)이 본문에 분명히 있을 때만 \`mine\`, 없으면 \`chat\`.
 - 전체 공지·단체 쪽지와 할 일이 없는 단순 업무 안내(급식 변경, 시설 점검, 결과 보고 등)는 \`chat\`이 **아닙니다**. \`mine\`으로 분류하고 \`action_required\`만 false로 합니다. 기한이 이미 지난 안내도 \`mine\`으로 그대로 넣습니다.
+- **다시 열어 본 쪽지**: id가 달라도 본문이 같은 쪽지(공백·줄바꿈만 다름)는 내가 같은 쪽지를 한 번 더 열어 본 것입니다. 이미 항목이 있으면 새로 만들지 말고 \`chat\`, \`exclude_reason\`에 "중복"이라고 적습니다. (위젯도 본문이 같으면 자동으로 걸러 냅니다)
 - **반복 쪽지**: 이미 분류한 쪽지와 제목·내용이 거의 같은 쪽지(같은 안내를 다시 보낸 것)는 새로 항목을 만들지 말고 \`chat\`, \`exclude_reason\`에 "중복"이라고 적습니다. 기한이나 내용이 **바뀐** 경우에만 기존 항목을 고칩니다.
 - \`not_me\`·\`chat\`이면 \`exclude_reason\`에 근거 한 줄. 이 두 가지는 위젯이 Google Tasks에 넣지 않습니다.
 
@@ -392,7 +411,8 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - \`공문\`: 공문 공람·접수·배부 안내, 회신·보고·제출 요청, 문서번호가 적힌 쪽지. notes에 공문 제목, 보낸 부서, 할 일, 회신 기한.
 - \`기타\`: 그 밖의 모든 쪽지.
 - 여러 영역에 걸치면 우선순위: 연수 → 출결 → 담임 → 수업 → 공문 → 기타. (연수 내용이면 공문으로 왔어도 연수) 애매하면 \`기타\`.
-- 분류된 쪽지(\`mine\`)는 모두 Google Tasks의 기본 목록(\`내 할 일 목록\`) 한 곳에 들어갑니다. 새 목록을 만들지 않습니다. 제목 앞 \`[담임]\`·\`[공지]\` 같은 표시는 위젯이 area와 action_required로 붙입니다. **title에 대괄호 표시를 넣지 마세요.**
+- 분류된 쪽지(\`mine\`)는 area에 따라 Google Tasks의 영역별 목록(담임·학급 / 수업·교과 / 출결 / 연수 / 공문 / 기타)에 들어갑니다. 그래서 **area가 곧 목록**입니다. \`기타\`는 마지막 수단이니, 위 영역 중 하나에라도 해당하면 \`기타\`로 하지 마세요. (예: 생활기록부·학부모·진학 → 담임, 수행평가·시험·보강 → 수업, 체험학습·결석 → 출결)
+- 제목 앞 \`[공지]\` 같은 표시는 위젯이 action_required로 붙입니다. **title에 대괄호 표시(\`[담임]\`, \`[생기부]\` 등)를 넣지 마세요.**
 
 ## JSON 형식
 \`\`\`json
@@ -459,10 +479,10 @@ function summaryFiles(dir) {
 }
 
 // AI가 실수로 붙인 표시는 떼고, 위젯이 정한 표시만 붙인다
-const TAG_RE = /^\s*\[(공지|담임|수업|출결|연수|연수·필수|연수·신청|필수|신청|공문|기타)\]\s*/;
+const TAG_RE = /^\s*\[[^\]\n]{1,8}\]\s*/; // 맨 앞의 짧은 [표시] (AI가 [생기부]처럼 멋대로 붙인 것 포함)
 function prefixOf(it) {
+  if (isTodo(it)) return '';
   const area = areaOf(it);
-  if (isTodo(it)) return `[${area}] `;
   return '[공지] ' + (area === '연수·필수' ? '[필수] ' : area === '연수·신청' ? '[신청] ' : '');
 }
 
@@ -475,7 +495,30 @@ function toTask(it) {
   return t;
 }
 
-const shouldMove = (prev) => prev.rule === 2 && LISTS.includes(prev.list);
+// 새 규칙(rule 2: 기본 목록 한 곳 / rule 3: 영역별 목록)으로 넣은 것만 옮긴다. 더 예전 규칙 항목은 그 자리에 둔다.
+const shouldMove = (prev) => (prev.rule === 2 || prev.rule === 3) && MOVABLE_LISTS.includes(prev.list);
+
+// 같은 쪽지를 다시 열어 보면 공백·줄 수만 달라 수집기 id가 바뀐다 → 공백을 뺀 본문으로 같은 쪽지인지 판단
+const normBody = (t) => String(t || '').replace(/\s+/g, '');
+function readBodyFingerprints(dir) {
+  const out = {};
+  let names = [];
+  try { names = fs.readdirSync(dir).filter((n) => /^messages_\d{6}\.txt$/.test(n)); } catch {}
+  for (const n of names) {
+    let t = '';
+    try { t = fs.readFileSync(path.join(dir, n), 'utf8').replace(/\r\n/g, '\n'); } catch { continue; }
+    for (const part of t.split(/^={20} /m).slice(1)) {
+      const nl = part.indexOf('\n');
+      const id = (part.slice(0, nl < 0 ? undefined : nl).match(/id=([0-9a-f]{12})/) || [])[1];
+      const body = normBody(part.slice(nl + 1));
+      if (id && body.length >= 10) out[id] = crypto.createHash('sha1').update(body).digest('hex').slice(0, 16);
+    }
+  }
+  return out;
+}
+// 제목·기한이 같은 반복 쪽지 판별용 (대괄호 표시·공백·기호 무시)
+const titleKey = (it) =>
+  String(it.title || '').replace(/^(\s*\[[^\]\n]{1,8}\])+/, '').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase() + '|' + (it.due || '');
 
 let syncing = false;
 async function sync(dir, api) {
@@ -505,23 +548,43 @@ async function sync(dir, api) {
     };
 
     let added = 0, updated = 0, moved = 0, excluded = 0;
-    const seen = new Set(); // 같은 제목·기한의 반복 쪽지는 처음 것만 넣는다
+    // 같은 쪽지(본문) · 같은 제목·기한의 반복 쪽지는 처음 것만 넣는다. 이미 넣은 것은 synced.json에 기록돼 있어 다음 실행에도 막힌다.
+    const bodyFp = readBodyFingerprints(dir);
+    const fpOwner = {}; // 본문 지문 → 처음 넣은 쪽지 id
+    const keyOwner = {}; // 제목·기한 → 처음 넣은 쪽지 id
+    const byId = new Map(items.map((x) => [x.id, x]));
+    for (const [id, p] of Object.entries(synced)) {
+      if (!p.task) continue; // 중복으로 걸러 낸 기록은 주인이 아님
+      const it0 = byId.get(id);
+      if (!p.fp && bodyFp[id]) p.fp = bodyFp[id];
+      if (!p.key && it0 && it0.title) p.key = titleKey(it0);
+      if (p.fp && !fpOwner[p.fp]) fpOwner[p.fp] = id;
+      if (p.key && !keyOwner[p.key]) keyOwner[p.key] = id;
+    }
     for (const it of items) {
       const list = listOf(it);
       const prev = synced[it.id];
       const h = hashOf(it);
-      const dupKey = String(it.title || '').replace(/\s+/g, '').toLowerCase() + '|' + (it.due || '');
-      const dup = !isSkipped(it) && !!it.title && seen.has(dupKey);
-      if (!isSkipped(it) && it.title) seen.add(dupKey);
 
       if (!prev) {
-        if (isSkipped(it) || dup) { excluded++; continue; }
+        if (isSkipped(it)) { excluded++; continue; }
+        const fp = bodyFp[it.id];
+        const key = it.title ? titleKey(it) : '';
+        const owner = (fp && fpOwner[fp]) || (key && keyOwner[key]) || null;
+        if (owner && owner !== it.id) {
+          synced[it.id] = { dup: owner, at: new Date().toISOString() }; // 다시 열어 본 쪽지 — 할 일을 또 만들지 않음
+          excluded++;
+          continue;
+        }
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
-        synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 3, ...(fp ? { fp } : {}), ...(key ? { key } : {}) };
+        if (fp) fpOwner[fp] = it.id;
+        if (key) keyOwner[key] = it.id;
         added++;
         continue;
       }
+      if (!prev.task) continue; // 중복으로 걸러 낸 쪽지
 
       const oldLid = listId[prev.list];
       let cur = null;
@@ -529,17 +592,19 @@ async function sync(dir, api) {
       if (!cur) continue; // 사용자가 지웠으면 다시 만들지 않음
       if (cur.status === 'completed') continue; // 완료한 작업은 건드리지 않음
 
-      // 새 규칙(7개 목록)으로 넣은 할 일끼리만 옮긴다. 예전 규칙으로 들어간 할 일은 그 자리에 둔다.
+      // 새 규칙으로 넣은 할 일끼리만 옮긴다 (기본 목록 한 곳에 넣던 예전 항목 → 영역 목록). 더 예전 규칙으로 들어간 할 일은 그 자리에 둔다.
       if (prev.list !== list && shouldMove(prev)) {
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
         await api.deleteTask(oldLid, prev.task).catch(() => {});
-        synced[it.id] = { list, task: t.id, hash: h, rule: 2 };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 3, ...(prev.fp ? { fp: prev.fp } : {}), ...(prev.key ? { key: prev.key } : {}) };
         moved++;
-      } else if (prev.hash && prev.hash !== h) {
+      } else if (prev.rule === 2 || (prev.hash && prev.hash !== h)) {
+        // 내용이 바뀌었거나, 예전 제목 표시([영역] 말머리)를 새 표시로 고침
         const t = toTask(it);
         await api.updateTask(oldLid, prev.task, { title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
         prev.hash = h;
+        if (prev.rule === 2) prev.rule = 3;
         updated++;
       } else if (!prev.hash) {
         prev.hash = h; // 예전 기록: 지금 내용을 기준으로 삼음
@@ -556,5 +621,5 @@ module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS, cleanOld, messagesSignature,
   findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
   installClaude, installRunning, openLogin, cliLoggedIn, clearCliCache,
-  _test: { listOf, toTask, shouldMove, hashOf, appxInfo },
+  _test: { listOf, areaOf, toTask, shouldMove, hashOf, appxInfo, titleKey, readBodyFingerprints },
 };

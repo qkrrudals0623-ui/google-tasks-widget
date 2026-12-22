@@ -13,7 +13,7 @@ function unlinkEvent(e) {
 
 function makeBackup({ settings, roster, events, version }) {
   const s = clone(settings) || {};
-  for (const k of ['lastSeenVersion', 'notifySent', 'gcal']) delete s[k];
+  for (const k of ['lastSeenVersion', 'notifySent', 'gcal', 'setupDone']) delete s[k];
   if (s.messenger) {
     for (const k of ['cliPath', 'aiSig', 'aiLast', 'last', 'cleanLast']) delete s.messenger[k];
   }
@@ -36,7 +36,7 @@ function readBackup(json) {
     throw new Error('학교 위젯 백업 파일이 아니에요');
   }
   const s = clone(json.settings);
-  for (const k of ['lastSeenVersion', 'notifySent', 'gcal']) delete s[k];
+  for (const k of ['lastSeenVersion', 'notifySent', 'gcal', 'setupDone']) delete s[k];
   if (s.messenger) delete s.messenger.cliPath;
   return {
     settings: s,

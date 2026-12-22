@@ -78,6 +78,11 @@ contextBridge.exposeInMainWorld('gt', {
   showWhatsNew: () => ipcRenderer.invoke('show-whats-new'),
   openSettings: (tab) => ipcRenderer.invoke('open-settings-window', tab),
   onSettingsTab: (cb) => ipcRenderer.on('settings-tab', (_e, tab) => cb(tab)),
+  arrangeWidgets: () => ipcRenderer.invoke('arrange-widgets'), // 켜 둔 위젯을 겹치지 않게 나란히
+  // 처음 설치 안내
+  setupState: () => ipcRenderer.invoke('setup-state'),
+  setupFinish: (widgets) => ipcRenderer.invoke('setup-finish', widgets),
+  showSetup: () => ipcRenderer.invoke('show-setup'),
 });
 
 // 테마: 모든 창에서 <html data-theme="dark|light"> 자동 적용

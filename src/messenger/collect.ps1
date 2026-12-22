@@ -43,6 +43,27 @@ $seen = New-Object 'System.Collections.Generic.HashSet[string]'
 if (Test-Path $seenFile) { Get-Content $seenFile | ForEach-Object { [void]$seen.Add($_) } }
 $sha = [Security.Cryptography.SHA1]::Create()
 
+# --- helpers begin ---
+# 같은 쪽지를 다시 열면 공백·빈 줄 수만 달라지기도 한다 → 공백을 뺀 본문으로도 "이미 모은 쪽지"인지 확인한다.
+# (예전 기록의 원문 해시도 그대로 인정. 아래 시작할 때 messages_*.txt의 쪽지도 같은 방식으로 기록에 넣어 둔다)
+function Get-NormHash([string]$t) {
+  $n = $t -replace '\s+', ''
+  'n-' + (([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($n)))) -replace '-', '').ToLower()
+}
+# --- helpers end ---
+
+# 이미 모은 쪽지 본문의 공백 무시 해시를 기록에 넣는다 (이 기능이 생기기 전에 모은 쪽지도 막기 위해)
+foreach ($mf in (Get-ChildItem -Path $OutDir -Filter 'messages_*.txt' -ErrorAction SilentlyContinue)) {
+  $all = Get-Content -Path $mf.FullName -Raw -Encoding UTF8
+  if (-not $all) { continue }
+  foreach ($part in ([regex]::Split($all, '(?m)^={20} ') | Select-Object -Skip 1)) {
+    $nl = $part.IndexOf("`n")
+    if ($nl -lt 0) { continue }
+    $b = $part.Substring($nl + 1)
+    if (($b -replace '\s+', '').Length -ge 2) { [void]$seen.Add((Get-NormHash $b)) }
+  }
+}
+
 while ($true) {
   if ($ParentPid -and -not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit }
   $proc = Get-Process ucware_m -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -55,9 +76,13 @@ while ($true) {
         if (-not $text -or $text.Trim().Length -lt 2) { continue }
         $text = $text.Trim()
         $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))
-        if ($seen.Add($hash)) {
+        $nhash = Get-NormHash $text
+        # 원문이 같거나, 공백만 다른(다시 열어 본) 쪽지면 건너뜀
+        if (-not $seen.Contains($hash) -and -not $seen.Contains($nhash)) {
+          [void]$seen.Add($hash); [void]$seen.Add($nhash)
+          Add-Content -Path $seenFile -Value $nhash
           $out = Join-Path $OutDir ('messages_' + (Get-Date -Format 'yyyyMM') + '.txt')
-          $id = ($hash -replace '-', '').Substring(0, 12).ToLower()
+          $id = $nhash.Substring(2, 12)
           $entry = "==================== " + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') +
                    " [" + [MsgGrab]::Title($v[0]) + "] id=" + $id + "`r`n" + $text + "`r`n`r`n"
           Add-Content -Path $out -Value $entry -Encoding UTF8

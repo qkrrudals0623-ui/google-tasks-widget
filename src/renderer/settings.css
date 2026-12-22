@@ -122,3 +122,54 @@ body.whatsnew h2 { margin: 6px 2px 12px; font-size: 16px; }
 .wn-list { margin: 0; padding: 0 0 0 4px; list-style: none; }
 .wn-list li { position: relative; padding: 6px 4px 6px 20px; line-height: 1.55; }
 .wn-list li::before { content: "•"; position: absolute; left: 6px; color: var(--muted); }
+
+/* 기본 / 위젯별 / 고급 — 위젯 켜기 스위치, 접는 「더 보기」, 위젯 ⚙로 열었을 때의 제목줄 */
+.row input[type="checkbox"].sw {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; margin-left: auto;
+  width: 38px; height: 22px; border-radius: 11px; background: rgba(128, 128, 128, 0.45); transition: background 0.15s;
+}
+.row input[type="checkbox"].sw::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; transition: left 0.15s;
+}
+.row input[type="checkbox"].sw:checked { background: var(--accent); }
+.row input[type="checkbox"].sw:checked::after { left: 19px; background: var(--on-accent); }
+
+details.more { margin: 2px 0 16px; }
+details.more > summary {
+  cursor: pointer; font-weight: 700; padding: 8px 10px; border-radius: 8px; background: var(--panel); list-style: none;
+}
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "▸"; display: inline-block; width: 16px; color: var(--muted); }
+details.more[open] > summary::before { content: "▾"; }
+details.more > summary:hover { background: var(--hover); }
+details.more[open] > summary { margin-bottom: 12px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; border: 0; border-radius: 0; overflow: visible; margin-bottom: 14px; }
+.chips button { border: 1px solid var(--line); border-radius: 16px; padding: 5px 12px; }
+.chips button + button { border-left: 1px solid var(--line); }
+.chips button.on { border-color: var(--accent); }
+
+.focus-bar {
+  display: none; align-items: center; justify-content: space-between; padding: 10px 16px;
+  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; font-weight: 700;
+}
+body.focus .focus-bar { display: flex; }
+body.focus .tabs, body.focus #wChips { display: none; }
+
+/* 처음 설치 안내 */
+body.setup .pages { padding: 18px 20px 8px; }
+.su-dots { display: flex; gap: 6px; padding: 14px 20px 0; }
+.su-dots i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.su-dots i.on { background: var(--accent); }
+body.setup h2 { margin: 4px 0 6px; font-size: 18px; }
+.su-lead { margin: 0 0 14px; line-height: 1.6; color: var(--muted); font-weight: 400; }
+.su-ok { margin: 8px 0 0; font-weight: 700; }
+.su-big { width: 100%; padding: 10px 12px; font-size: 14px; }
+.su-card {
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px; margin-bottom: 6px; border-radius: 10px;
+  background: var(--panel); cursor: pointer;
+}
+.su-card input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.su-card .su-sub { color: var(--muted); font-size: 12px; font-weight: 400; }
+body.setup .foot { align-items: center; gap: 10px; }

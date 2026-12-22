@@ -13,6 +13,7 @@ const { createReminders, normTaskNotify, TASK_LEADS } = require('./reminders');
 const gcalApi = require('./gcalApi');
 const gcalSync = require('./gcalSync');
 const backup = require('./backup');
+const layout = require('./layout');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -46,6 +47,7 @@ const defaults = {
   taskNotify: null, // 할 일 마감 알림 { morning, morningAt, before, lead } — reminders.js
   notifySent: null, // 오늘 이미 보낸 알림 { date, keys } (같은 알림을 두 번 보내지 않게)
   gcal: null, // Google 캘린더 연동 { enabled, last: { at, ok, error?, stats? } }
+  setupDone: false, // 처음 설치 안내(학교 → 로그인 → 위젯 고르기)를 마쳤는지. 예전부터 쓰던 사용자는 loadSettings가 true로 둠
 };
 
 // 설정 > 글꼴 (renderer/fonts.css의 font-family와 짝)
@@ -91,7 +93,9 @@ function readJsonSafe(file) {
 
 let settings = { ...defaults };
 function loadSettings() {
-  settings = { ...defaults, ...(readJsonSafe(settingsFile()) || {}) };
+  const saved = readJsonSafe(settingsFile());
+  settings = { ...defaults, ...(saved || {}) };
+  if (saved && saved.setupDone === undefined) settings.setupDone = true; // 이 기능이 생기기 전부터 쓰던 사용자에게는 처음 안내를 보이지 않음
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
@@ -986,7 +990,7 @@ async function backupImport() {
     writeJsonSafe(path.join(app.getPath('userData'), '백업-불러오기-전.json'), backupNow());
   } catch {}
   const keep = { lastSeenVersion: settings.lastSeenVersion, cliPath: settings.messenger?.cliPath || {} };
-  const s = { ...defaults, ...data.settings, lastSeenVersion: keep.lastSeenVersion, notifySent: null, gcal: null };
+  const s = { ...defaults, ...data.settings, lastSeenVersion: keep.lastSeenVersion, notifySent: null, gcal: null, setupDone: true };
   s.messenger = { ...(data.settings.messenger || {}), cliPath: keep.cliPath, aiSig: '', aiLast: null, last: null };
   // 이 PC에 없는 쪽지 폴더(다른 드라이브 등)는 기본 폴더로
   if (s.messenger.dir && !fs.existsSync(path.dirname(s.messenger.dir))) s.messenger.dir = null;
@@ -1006,7 +1010,7 @@ async function backupImport() {
   return true;
 }
 
-const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
+const allWindows = () => [win, mealWin, rosterWin, calWin, settingsWin, setupWin, ...ttWins.values()].filter((w) => w && !w.isDestroyed());
 
 // ---------- "Made by 우라늄" 문구: 보이는 위젯 중 가장 넓은 창 하나의 오른쪽 아래에만 ----------
 let creditId = null;
@@ -1064,7 +1068,7 @@ function makeTrayIcon() {
 function setPinned(on) {
   settings.alwaysOnTop = !!on;
   for (const w of allWindows()) {
-    if (w === settingsWin) continue; // 설정 창은 고정하지 않음
+    if (w === settingsWin || w === setupWin) continue; // 설정·처음 설정 창은 고정하지 않음
     w.setAlwaysOnTop(settings.alwaysOnTop);
     w.webContents.send('pin-changed', settings.alwaysOnTop);
   }
@@ -1082,14 +1086,115 @@ function setOpacity(v) {
   prefsChanged();
 }
 
-// ---------- 설정 창 (모든 위젯이 같은 설정 창을 연다, 위쪽 탭으로 위젯별 설정) ----------
+// ---------- 위젯 자동 정렬 (켜 둔 위젯을 화면 오른쪽에 겹치지 않게 나란히, 크기는 그대로) ----------
+function arrangeWidgets() {
+  const items = [];
+  const add = (id, w) => {
+    if (!w || w.isDestroyed() || !w.isVisible()) return;
+    const b = w.getBounds();
+    items.push({ id, w, width: b.width, height: b.height });
+  };
+  add('tasks', win);
+  add('cal', calWin);
+  for (const [id, w] of ttWins) add('tt:' + id, w);
+  add('meal', mealWin);
+  add('roster', rosterWin);
+  if (!items.length) return { count: 0, overflow: false };
+  const { placed, overflow } = layout.arrange(items, screen.getPrimaryDisplay().workArea);
+  calResizing = true; // 캘린더 크기를 사용자가 바꾼 것으로 오해해 저장하지 않게
+  for (const p of placed) {
+    const it = items.find((i) => i.id === p.id);
+    it.w.setBounds({ x: p.x, y: p.y, width: p.width, height: p.height });
+    const b = it.w.getBounds();
+    if (p.id === 'tasks') settings.bounds = b;
+    else if (p.id === 'cal') settings.calendar.bounds = b;
+    else if (p.id === 'meal') settings.meal.bounds = b;
+    else if (p.id === 'roster') settings.roster.bounds = b;
+    else if (p.id.startsWith('tt:')) {
+      const c = ttConf(p.id.slice(3));
+      if (c) c.bounds = b;
+    }
+  }
+  setTimeout(() => (calResizing = false), 400);
+  saveSettings();
+  return { count: placed.length, overflow };
+}
+
+// ---------- 처음 설치 안내 (학교 → Google 로그인 → 쓸 위젯 고르기) ----------
+let setupWin = null;
+function openSetup() {
+  if (setupWin && !setupWin.isDestroyed()) {
+    setupWin.show();
+    setupWin.focus();
+    return;
+  }
+  const wa = screen.getPrimaryDisplay().workArea;
+  const w = Math.min(520, wa.width), h = Math.min(600, wa.height);
+  setupWin = new BrowserWindow({
+    width: w,
+    height: h,
+    x: wa.x + Math.round((wa.width - w) / 2),
+    y: wa.y + Math.round((wa.height - h) / 2),
+    minWidth: 440,
+    minHeight: 480,
+    title: '학교 위젯 처음 설정',
+    autoHideMenuBar: true,
+    maximizable: false,
+    backgroundColor: effectiveTheme() === 'dark' ? '#1e1e1e' : '#ffffff',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  setupWin.setMenuBarVisibility(false);
+  setupWin.loadFile(path.join(__dirname, 'renderer', 'setup.html'));
+  setupWin.on('closed', () => {
+    setupWin = null;
+    // 중간에 닫아도 다음 실행 때 다시 뜨지 않게 (설정 > 고급에서 다시 볼 수 있음)
+    if (!app.isQuitting && !settings.setupDone) {
+      settings.setupDone = true;
+      saveSettings();
+    }
+  });
+}
+
+function setupState() {
+  return {
+    school: settings.meal.school ? { name: settings.meal.school.name, office: settings.meal.school.office || '' } : null,
+    hasCredentials: !!auth.loadCredentials(),
+    loggedIn: auth.isLoggedIn(),
+    widgets: { meal: settings.meal.open, calendar: settings.calendar.open, roster: settings.roster.open, timetable: ttOn() },
+  };
+}
+
+// 고른 위젯을 켜고 끈 뒤, 새로 켠 것이 있으면 겹치지 않게 정렬
+function finishSetup(want) {
+  const cur = setupState().widgets;
+  let opened = false;
+  for (const name of ['meal', 'calendar', 'roster', 'timetable']) {
+    const on = !!want?.[name];
+    if (on === cur[name]) continue;
+    if (name === 'meal') on ? showMeal() : hideMeal();
+    if (name === 'calendar') on ? showCal() : hideCal();
+    if (name === 'roster') on ? showRoster() : hideRoster();
+    if (name === 'timetable') setTimetableEnabled(on);
+    if (on) opened = true;
+  }
+  settings.setupDone = true;
+  saveSettings();
+  if (opened) setTimeout(arrangeWidgets, 2000); // 새 창이 뜬 뒤에
+  const sw = setupWin;
+  setTimeout(() => sw && !sw.isDestroyed() && sw.close(), 100);
+}
+
+// ---------- 설정 창 (모든 위젯이 같은 설정 창을 연다) ----------
+// 탭 3개(기본 / 위젯별 / 고급). 위젯의 ⚙는 그 위젯 이름(tasks·timetable·meal·calendar·roster·messenger)으로 열어 그 설정만 보여 줌.
+// 'common'은 예전 이름(= basic)
 let settingsWin = null;
-const SETTINGS_TABS = ['common', 'tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
+const SETTINGS_TABS = ['basic', 'widgets', 'advanced', 'tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
 function settingsSend(channel, ...args) {
   if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send(channel, ...args);
 }
-function openSettings(tab = 'common') {
-  if (!SETTINGS_TABS.includes(tab)) tab = 'common';
+function openSettings(tab = 'basic') {
+  if (tab === 'common') tab = 'basic';
+  if (!SETTINGS_TABS.includes(tab)) tab = 'basic';
   if (settingsWin && !settingsWin.isDestroyed()) {
     if (settingsWin.isMinimized()) settingsWin.restore();
     settingsWin.show();
@@ -1280,6 +1385,7 @@ function buildTrayMenu() {
         },
       },
       { label: '⚙ 설정', click: () => openSettings() },
+      { label: '🧩 위젯 자동 정렬', click: () => arrangeWidgets() },
       {
         label: `🖥 바탕화면·위젯 보기${desktopKey ? ` (${desktopKeyLabel()})` : ''}`,
         click: () => toggleDesktop(),
@@ -1518,6 +1624,7 @@ function registerIpc() {
     saveSettings();
     buildTrayMenu();
     sendToMeal('meal-settings-changed', mealSettingsView());
+    sendToCal('cal-settings-changed', calSettingsView());
   }));
   ipcMain.on('cal-hide', () => hideCal());
 
@@ -1559,7 +1666,12 @@ function registerIpc() {
   ipcMain.handle('whats-new', wrap(async () => ({ version: app.getVersion(), notes: whatsNewNotes() })));
   ipcMain.handle('show-whats-new', wrap(async () => showWhatsNew()));
   ipcMain.handle('credit-me', (e) => e.sender.id === creditId);
-  ipcMain.handle('open-settings-window', wrap(async (tab) => openSettings(String(tab || 'common'))));
+  ipcMain.handle('open-settings-window', wrap(async (tab) => openSettings(String(tab || 'basic'))));
+  // 처음 설치 안내 · 위젯 자동 정렬
+  ipcMain.handle('setup-state', wrap(async () => setupState()));
+  ipcMain.handle('setup-finish', wrap(async (want) => finishSetup(want)));
+  ipcMain.handle('show-setup', wrap(async () => openSetup()));
+  ipcMain.handle('arrange-widgets', wrap(async () => arrangeWidgets()));
   ipcMain.handle('prefs', wrap(async () => ({
     theme: settings.theme,
     opacity: settings.opacity,
@@ -1853,7 +1965,13 @@ app.whenReady().then(() => {
   createTray();
   setupAutoUpdate();
   if (settings.messenger.enabled) startMessenger();
-  maybeShowWhatsNew();
+  if (settings.setupDone) maybeShowWhatsNew();
+  else {
+    // 처음 설치: 바뀐 점 팝업 대신 처음 설정 안내
+    settings.lastSeenVersion = app.getVersion();
+    saveSettings();
+    setTimeout(openSetup, 1500);
+  }
   reminders.start(); // 수업·할 일 마감 알림 (20초마다 확인)
   setTimeout(gcalSyncNow, 20 * 1000); // Google 캘린더: 켤 때 한 번, 그다음 5분마다
   setInterval(gcalSyncNow, 5 * 60 * 1000);

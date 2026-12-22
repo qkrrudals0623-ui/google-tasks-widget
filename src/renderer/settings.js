@@ -2,8 +2,16 @@
 // 화면에 없는 요소를 찾으면 오류로 전체가 멈추지 않도록 빈 요소를 돌려줌 (콘솔에 경고)
 const $ = (id) => document.getElementById(id) || (console.warn('missing element #' + id), document.createElement('div'));
 
-const TABS = ['common', 'tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
-let currentTab = 'common';
+// 탭 3개(기본 / 위젯별 / 고급). 위젯의 ⚙로 열면 탭 없이 그 위젯 설정만 보인다(focusMode)
+const MAIN_TABS = ['basic', 'widgets', 'advanced'];
+const WIDGETS = ['tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
+const WIDGET_TITLES = {
+  tasks: '✓ 할 일', timetable: '📅 시간표', meal: '🍱 급식', calendar: '🗓 캘린더', roster: '📋 명렬표', messenger: '📨 쪽지',
+};
+let currentTab = 'basic';
+let currentWidget = 'tasks';
+let focusMode = false;
+const msgVisible = () => currentTab === 'widgets' && currentWidget === 'messenger';
 
 let statusTimer;
 function setStatus(msg, sticky = false) {
@@ -14,29 +22,59 @@ function setStatus(msg, sticky = false) {
 
 // ---------- 탭 ----------
 function showTab(tab) {
-  if (!TABS.includes(tab)) tab = 'common';
+  if (tab === 'common') tab = 'basic'; // 예전 이름
+  if (WIDGETS.includes(tab)) {
+    focusMode = true;
+    currentWidget = tab;
+    tab = 'widgets';
+  } else {
+    focusMode = false;
+    if (!MAIN_TABS.includes(tab)) tab = 'basic';
+  }
   currentTab = tab;
+  document.body.classList.toggle('focus', focusMode);
   for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
-  for (const t of TABS) $('tab-' + t).classList.toggle('hidden', t !== tab);
-  if (tab === 'tasks') {
+  for (const t of MAIN_TABS) $('tab-' + t).classList.toggle('hidden', t !== tab);
+  if (tab === 'widgets') showWidget(currentWidget);
+  else document.querySelector('.pages').scrollTop = 0;
+}
+// 위젯별 탭에서 위젯 하나를 보여 주고 그 설정만 불러온다
+function showWidget(w) {
+  if (!WIDGETS.includes(w)) w = 'tasks';
+  currentWidget = w;
+  $('focusTitle').textContent = WIDGET_TITLES[w] + ' 설정';
+  for (const b of $('wChips').querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === w);
+  for (const x of WIDGETS) $('wp-' + x).classList.toggle('hidden', x !== w);
+  document.querySelector('.pages').scrollTop = 0;
+  if (w === 'tasks') {
     renderTasksTab();
     loadTaskNotify();
   }
-  if (tab === 'meal') renderMealTab();
-  if (tab === 'calendar') renderCalTab();
-  if (tab === 'roster') loadRoster();
-  if (tab === 'timetable') {
+  if (w === 'meal') renderMealTab();
+  if (w === 'calendar') renderCalTab();
+  if (w === 'roster') loadRoster();
+  if (w === 'timetable') {
     loadMyTt();
     loadBell();
   }
-  if (tab === 'messenger') loadMsg(true);
+  if (w === 'messenger') loadMsg(true);
+}
+// 다른 위젯 설정으로 가기 (위젯 ⚙로 열었으면 그 모드를 유지)
+function goWidget(w) {
+  currentWidget = w;
+  showTab(focusMode ? w : 'widgets');
 }
 $('tabs').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.tab;
   if (t) showTab(t);
 };
+$('wChips').onclick = (e) => {
+  const w = e.target.closest('button')?.dataset.w;
+  if (w) showWidget(w);
+};
+$('btnFocusAll').onclick = () => showTab('basic');
 window.gt.onSettingsTab(showTab);
-$('btnGoMeal').onclick = () => showTab('meal');
+$('btnGoMeal').onclick = () => goWidget('meal');
 
 // ---------- 공통 + 위젯 켜기/끄기 ----------
 async function renderPrefs() {
@@ -97,6 +135,19 @@ $('themeSeg').onclick = (e) => {
   if (t) window.gt.setTheme(t);
 };
 window.gt.onPrefsChanged(renderPrefs);
+
+// ---------- 위젯 자동 정렬 · 처음 설치 안내 ----------
+$('btnArrange').onclick = async () => {
+  const r = await window.gt.arrangeWidgets();
+  $('arrangeMsg').textContent = !r.ok
+    ? '⚠ ' + r.error
+    : !r.data.count
+      ? '켜 둔 위젯이 없어요'
+      : r.data.overflow
+        ? `위젯 ${r.data.count}개를 놓았어요. 화면에 다 안 들어가서 일부는 겹쳐요 — 창 크기를 줄여 보세요.`
+        : `✅ 위젯 ${r.data.count}개를 나란히 놓았어요`;
+};
+$('btnShowSetup').onclick = () => window.gt.showSetup();
 
 // ---------- 알림 시험 · 백업 ----------
 $('btnTestNotice').onclick = async () => {
@@ -808,7 +859,7 @@ async function loadTtTeachers() {
   const sel = $('msgTtTeacher');
   const mine = document.createElement('option');
   mine.value = 'my';
-  mine.textContent = '✏ 내 시간표 (설정 > 시간표 탭에서 직접 입력한 것)';
+  mine.textContent = '✏ 내 시간표 (위젯별 > 시간표에서 직접 입력한 것)';
   sel.append(mine);
   for (const t of [...(r.ok ? r.data : [])].sort((a, b) => a.name.localeCompare(b.name, 'ko'))) {
     const o = document.createElement('option');
@@ -881,7 +932,7 @@ $('btnMsgLogin').onclick = async () => {
 };
 // 설치·로그인 하고 돌아오면 바로 다시 확인
 window.addEventListener('focus', () => {
-  if (currentTab === 'messenger' && $('optMsg').checked) loadMsg(true);
+  if (msgVisible() && $('optMsg').checked) loadMsg(true);
 });
 $('btnMsgPickCli').onclick = async () => {
   const r = await window.gt.msgPickCli();
@@ -929,7 +980,7 @@ $('btnMsgSync').onclick = async () => {
   $('btnMsgSync').disabled = false;
   if (r.ok) renderMsg(r.data);
 };
-window.gt.onMsgChanged(() => currentTab === 'messenger' && loadMsg());
+window.gt.onMsgChanged(() => msgVisible() && loadMsg());
 
 // ---------- 업데이트 ----------
 let updState = { state: 'idle' };
@@ -967,7 +1018,7 @@ window.gt.onUpdateStatus(renderUpdate);
 
 // ---------- 시작 ----------
 (async () => {
-  showTab(new URLSearchParams(location.search).get('tab') || 'common');
+  showTab(new URLSearchParams(location.search).get('tab') || 'basic');
   await Promise.all([renderPrefs(), renderFonts()]);
   const u = await window.gt.updateStatus();
   if (u.ok) renderUpdate(u.data);
