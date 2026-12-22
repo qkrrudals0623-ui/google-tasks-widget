@@ -9,16 +9,12 @@
   <link rel="stylesheet" href="settings.css" />
 </head>
 <body>
-  <!-- 탭은 3개 (기본 / 위젯별 / 고급). 위젯의 ⚙로 열면 탭 대신 그 위젯 설정만 보인다 (body.focus) -->
+  <!-- 탭은 3개 (기본 / 위젯별 / 고급). 위젯의 ⚙로 열면 「위젯별」에서 그 위젯이 선택된 채로 열린다 -->
   <nav id="tabs" class="tabs">
     <button data-tab="basic" type="button">⚙ 기본</button>
     <button data-tab="widgets" type="button">🧩 위젯별</button>
     <button data-tab="advanced" type="button">🔧 고급</button>
   </nav>
-  <div id="focusBar" class="focus-bar">
-    <span id="focusTitle"></span>
-    <button id="btnFocusAll" class="link" type="button">전체 설정 열기</button>
-  </div>
 
   <main class="pages">
     <!-- 기본: 자주 쓰는 것만 -->
@@ -76,6 +72,10 @@
 
       <!-- 할 일 -->
       <div id="wp-tasks" class="wpanel hidden">
+      <div class="wp-head">
+        <div class="wp-title">✓ 할 일</div>
+        <div class="wp-desc">Google Tasks의 할 일을 보여 주는 메인 위젯이에요.</div>
+      </div>
       <div class="group">
         <div class="head">Google 계정</div>
         <div class="row static">
@@ -111,17 +111,21 @@
 
       <!-- 시간표 -->
       <div id="wp-timetable" class="wpanel hidden">
+        <div class="wp-head">
+        <div class="wp-title">📅 시간표</div>
+        <div class="wp-desc">컴시간 알리미의 시간표나 직접 입력한 시간표를 보여 줘요. 수업 전 알림도 보낼 수 있어요.</div>
+      </div>
+
         <div class="group">
-          <div class="head">시간표 (컴시간 알리미)</div>
+          <div class="head">시간표 창</div>
         <div class="row static">
           <span class="muted">교사·학급마다 창을 따로 띄울 수 있어요.</span>
           <button id="btnAddTimetable" class="link right" type="button">+ 창 추가</button>
         </div>
         </div>
         <details class="more">
-          <summary>내 시간표 직접 입력 · 수업 시간 · 수업 알림 <span class="muted">(더 보기)</span></summary>
+          <summary>내 시간표 직접 입력 <span class="muted">— 컴시간 알리미가 없을 때</span></summary>
           <div class="group">
-            <div class="head">내 시간표 (직접 입력)</div>
             <div class="muted help">
               컴시간 알리미가 없어도 쓸 수 있어요. 칸마다 <b>과목 학급</b>을 적으세요 (예: <b>과학 3-3</b>, 창체 3-8).
               시간표 위젯 위쪽에서 「내 시간표」를 고르면 보이고, 쪽지 AI에게도 내 시간표로 알려 줘요.
@@ -135,8 +139,10 @@
               <span id="myTtMsg" class="muted"></span>
             </div>
           </div>
+        </details>
+        <details class="more">
+          <summary>수업 시간 · 수업 알림 <span class="muted">— 지금 수업 표시, 수업 전 알림</span></summary>
           <div class="group">
-            <div class="head">수업 시간 · 수업 알림</div>
             <div class="muted help">
               교시마다 <b>시작 시각</b>을 넣으면 시간표 위젯에 <b>지금 수업</b>이 표시되고, 수업 전에 알림이 와요.
               요일마다 시간이 다르면(예: 수요일 단축 수업) 그 요일 칸만 고치세요. 「9:00」, 「0900」, 「1:20」(오후)처럼 써도 돼요.
@@ -181,6 +187,10 @@
 
       <!-- 급식 -->
       <div id="wp-meal" class="wpanel hidden">
+      <div class="wp-head">
+        <div class="wp-title">🍱 급식</div>
+        <div class="wp-desc">나이스에서 오늘 급식 식단을 가져와요. 학교는 급식·캘린더(학사일정)가 함께 써요.</div>
+      </div>
       <div class="group">
         <div class="head">학교 <span class="muted">(급식·학사일정 공용)</span></div>
         <div class="row static"><span id="schoolName" class="muted"></span></div>
@@ -195,8 +205,13 @@
 
       <!-- 캘린더 -->
       <div id="wp-calendar" class="wpanel hidden">
+        <div class="wp-head">
+        <div class="wp-title">🗓 캘린더</div>
+        <div class="wp-desc">나이스 학사일정과 내 일정을 한 달력에 보여 줘요. 구글 캘린더와 연결할 수도 있어요.</div>
+      </div>
+
         <div class="group">
-          <div class="head">캘린더</div>
+          <div class="head">학사일정</div>
         <label class="row"><input type="checkbox" id="optNeis" /> <span>나이스 학사일정 함께 보기</span></label>
           <div class="muted help">학교는 <button id="btnGoMeal" class="link" type="button">🍱 급식 설정</button>에서 바꿔요.</div>
         </div>
@@ -208,8 +223,6 @@
           <button data-view="month" type="button">월</button>
         </div>
       </div>
-        <details class="more">
-          <summary>월간 표시 · D-day · 구글 캘린더 연동 <span class="muted">(더 보기)</span></summary>
           <div class="group">
             <div class="head">월간 일정 표시</div>
             <div class="seg" id="calStyleSeg">
@@ -239,12 +252,15 @@
               한 달 전부터 6개월 뒤까지의 일정을 5분마다 맞춰요. 연결을 끊으면 구글에서 가져온 일정은 위젯에서만 사라져요.
             </div>
           </div>
-        </details>
       </div>
 
       <!-- 명렬표 -->
       <div id="wp-roster" class="wpanel hidden">
-        <div class="muted help">명단은 이 PC에만 저장돼요.</div>
+        <div class="wp-head">
+        <div class="wp-title">📋 명렬표</div>
+        <div class="wp-desc">우리 반 명단으로 출석을 체크해요. 명단은 이 PC에만 저장돼요.</div>
+      </div>
+
       <div class="group">
         <div class="head">명단 고치기</div>
         <label class="field-label" for="rTitle">반 이름</label>
@@ -277,8 +293,13 @@
 
       <!-- 쪽지 -->
       <div id="wp-messenger" class="wpanel hidden">
+      <div class="wp-head">
+        <div class="wp-title">📨 쪽지 → 할 일</div>
+        <div class="wp-desc">아이좋아 메신저에서 읽은 쪽지를 AI가 분류해 Google Tasks의 영역별 목록에 넣어 줘요.</div>
+      </div>
+
       <div class="group">
-        <div class="head">📨 메신저 쪽지 → 할 일 (아이좋아 메신저)</div>
+        <div class="head">쪽지 가져오기</div>
         <label class="row"><input type="checkbox" id="optMsg" /> <span>쪽지 수집 켜기</span></label>
         <div id="msgBox" class="hidden">
           <div class="msg-status muted" id="msgStatus"></div>

@@ -2,15 +2,11 @@
 // 화면에 없는 요소를 찾으면 오류로 전체가 멈추지 않도록 빈 요소를 돌려줌 (콘솔에 경고)
 const $ = (id) => document.getElementById(id) || (console.warn('missing element #' + id), document.createElement('div'));
 
-// 탭 3개(기본 / 위젯별 / 고급). 위젯의 ⚙로 열면 탭 없이 그 위젯 설정만 보인다(focusMode)
+// 탭 3개(기본 / 위젯별 / 고급). 위젯의 ⚙로 열면 「위젯별」 탭에서 그 위젯이 선택된 채로 열린다
 const MAIN_TABS = ['basic', 'widgets', 'advanced'];
 const WIDGETS = ['tasks', 'timetable', 'meal', 'calendar', 'roster', 'messenger'];
-const WIDGET_TITLES = {
-  tasks: '✓ 할 일', timetable: '📅 시간표', meal: '🍱 급식', calendar: '🗓 캘린더', roster: '📋 명렬표', messenger: '📨 쪽지',
-};
 let currentTab = 'basic';
 let currentWidget = 'tasks';
-let focusMode = false;
 const msgVisible = () => currentTab === 'widgets' && currentWidget === 'messenger';
 
 let statusTimer;
@@ -24,15 +20,10 @@ function setStatus(msg, sticky = false) {
 function showTab(tab) {
   if (tab === 'common') tab = 'basic'; // 예전 이름
   if (WIDGETS.includes(tab)) {
-    focusMode = true;
-    currentWidget = tab;
+    currentWidget = tab; // 위젯 이름으로 열면 「위젯별」 탭에서 그 위젯을 보여 줌
     tab = 'widgets';
-  } else {
-    focusMode = false;
-    if (!MAIN_TABS.includes(tab)) tab = 'basic';
-  }
+  } else if (!MAIN_TABS.includes(tab)) tab = 'basic';
   currentTab = tab;
-  document.body.classList.toggle('focus', focusMode);
   for (const b of $('tabs').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === tab);
   for (const t of MAIN_TABS) $('tab-' + t).classList.toggle('hidden', t !== tab);
   if (tab === 'widgets') showWidget(currentWidget);
@@ -42,7 +33,6 @@ function showTab(tab) {
 function showWidget(w) {
   if (!WIDGETS.includes(w)) w = 'tasks';
   currentWidget = w;
-  $('focusTitle').textContent = WIDGET_TITLES[w] + ' 설정';
   for (const b of $('wChips').querySelectorAll('button')) b.classList.toggle('on', b.dataset.w === w);
   for (const x of WIDGETS) $('wp-' + x).classList.toggle('hidden', x !== w);
   document.querySelector('.pages').scrollTop = 0;
@@ -59,10 +49,10 @@ function showWidget(w) {
   }
   if (w === 'messenger') loadMsg(true);
 }
-// 다른 위젯 설정으로 가기 (위젯 ⚙로 열었으면 그 모드를 유지)
+// 다른 위젯 설정으로 가기
 function goWidget(w) {
   currentWidget = w;
-  showTab(focusMode ? w : 'widgets');
+  showTab('widgets');
 }
 $('tabs').onclick = (e) => {
   const t = e.target.closest('button')?.dataset.tab;
@@ -72,7 +62,6 @@ $('wChips').onclick = (e) => {
   const w = e.target.closest('button')?.dataset.w;
   if (w) showWidget(w);
 };
-$('btnFocusAll').onclick = () => showTab('basic');
 window.gt.onSettingsTab(showTab);
 $('btnGoMeal').onclick = () => goWidget('meal');
 

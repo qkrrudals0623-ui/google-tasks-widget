@@ -150,12 +150,12 @@ details.more[open] > summary { margin-bottom: 12px; }
 .chips button + button { border-left: 1px solid var(--line); }
 .chips button.on { border-color: var(--accent); }
 
-.focus-bar {
-  display: none; align-items: center; justify-content: space-between; padding: 10px 16px;
-  border-bottom: 1px solid var(--line); background: var(--panel); font-size: 14px; font-weight: 700;
-}
-body.focus .focus-bar { display: flex; }
-body.focus .tabs, body.focus #wChips { display: none; }
+/* 위젯별 탭: 위젯 이름·설명 머리말, 구역 제목은 진하게 */
+.wp-head { margin: 2px 2px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.wp-title { font-size: 17px; font-weight: 800; }
+.wp-desc { margin-top: 3px; color: var(--muted); font-weight: 400; line-height: 1.5; }
+.wpanel .group { margin-bottom: 20px; }
+.wpanel .head { color: var(--fg); font-size: 13px; margin-bottom: 8px; }
 
 /* 처음 설치 안내 */
 body.setup .pages { padding: 18px 20px 8px; }
