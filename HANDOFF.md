@@ -35,6 +35,7 @@
 | `src/renderer/timetable.*`, `src/comcigan.js` | 컴시간 알리미 PC 데이터(`dat\tmp\*.kim`) 읽어 시간표 |
 | `src/renderer/meal.*` | 나이스 급식 |
 | `src/renderer/roster.*`, `src/xlsx.js` | 명렬표(이 PC에만 저장), 엑셀 양식 작성 |
+| `src/desktopToggle.js`, `src/native/desktop.ps1` | 🖥 바탕화면·위젯 보기 단축키(Ctrl+Alt+W) |
 | `src/messenger/collect.ps1`, `index.js` | 📨 아이좋아 메신저 쪽지 수집 → PC의 Claude Code/Codex가 분류 → Tasks 반영 |
 | `src/renderer/fonts.css`, `theme-light.css`, `theme-dark.css` | 글꼴 10종, 라이트/다크(다크는 무채색) |
 | `scripts/make-icon.js`, `scripts/check.js` | 아이콘 생성, 배포 전 점검 |
@@ -119,3 +120,14 @@
 
 ## 취소한 작업
 - 2026-12-21 「AI 사용량 한눈에 보기」(Codex·Claude Code·Gemini) 위젯을 만들었다가 사용자 요청으로 **취소·되돌림**(배포 안 함). 다시 하자고 하면 커밋 d9e21c1(`src/aiUsage.js`, `src/renderer/usage.*`)을 참고 — Codex는 `~/.codex/sessions` 기록에 공식 한도 %가 있고, Claude Code는 토큰만(한도 % 없음), Gemini는 PC 기록 없음.
+
+## 🖥 바탕화면·위젯 보기 단축키 (2026-12-22 작업, **아직 배포 안 함** — "배포해줘" 하면 minor로 1.21.0, changelog "1.21.0" 써 둠)
+- `Ctrl+Alt+W`(이미 쓰이면 `Ctrl+Alt+Shift+W`, `globalShortcut`): 한 번 누르면 다른 프로그램 창을 모두 최소화 → 바탕화면 + 위젯만, 다시 누르면 그 창들을 원래 순서대로 되살리고 보던 창을 앞으로. 트레이 메뉴 「🖥 바탕화면·위젯 보기」.
+- `src/desktopToggle.js`가 `src/native/desktop.ps1`(PowerShell + Windows API, asarUnpack에 추가)을 켜 둔 채 stdin으로 `hide <위젯 PID>`/`show`/`list`를 보냄(앱 시작 5초 뒤 미리 띄움 — 준비 약 0.9초, 이후 최소화 약 0.05초·복원 약 0.15초). 대상: 보이는·최소화 안 된·제목 있는 일반 창(도구 창, 딸린 대화상자, 숨겨진 UWP 창, 작업 표시줄·바탕화면 제외). **위젯 프로세스 PID의 창은 제외**(Electron 창의 소유 PID = main PID 확인함).
+- 위젯 창 5종(할 일·시간표·급식·명렬표·캘린더)에 `minimizable: false` → Win+M·작업 표시줄 「바탕 화면 보기」 등에도 남음.
+- 확인: 대상 창 찾기(이 PC 9개), 시험용 메모장만 대상으로 최소화·복원, 소유 PID 확인, `scripts/check.js` 통과. **미확인**: 설치본에서 실제 단축키 누르기, 여러 모니터.
+
+## 다음 작업 (사용자 승인, 새 세션에서)
+1. **설정 창 단순화**: 첫 화면엔 자주 쓰는 것만(위젯 켜기/끄기 스위치, 테마, 글꼴), 나머지는 「더 보기」로 접기. 탭 7개 → 3개(기본 / 위젯별 / 고급). 각 위젯의 ⚙는 그 위젯 설정만 바로 열기. (`src/renderer/settings.*`, main.js `openSettings(tab)`)
+2. **처음 설치 안내**: 처음 켜면 3단계 — 학교 고르기(급식·학사일정 공용 `settings.meal.school`) → Google 로그인 → 쓸 위젯 체크. 끝내면 다시 안 뜨게(설정 > 공통에서 다시 보기).
+3. **위젯 자동 정렬 버튼**: 켜 둔 위젯을 화면 오른쪽에 겹치지 않게 나란히 배치(크기 유지, 넘치면 다음 줄). 트레이·설정에서 실행, 위치 저장.

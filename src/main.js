@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, nativeTheme, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, nativeTheme, screen, globalShortcut } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
@@ -6,6 +6,7 @@ const api = require('./tasksApi');
 const comcigan = require('./comcigan');
 const neis = require('./neisApi');
 const messenger = require('./messenger');
+const desktopToggle = require('./desktopToggle');
 const bellLib = require('./bell');
 const notifier = require('./notifier');
 const { createReminders, normTaskNotify, TASK_LEADS } = require('./reminders');
@@ -178,6 +179,7 @@ function createWindow() {
 
   win = new BrowserWindow({
     ...b,
+    minimizable: false, // 바탕화면 보기(Ctrl+Alt+W)·Win+M에도 위젯은 남게
     minWidth: 260,
     minHeight: 220,
     frame: false,
@@ -238,6 +240,7 @@ function openTimetable(conf) {
   }
   const w = new BrowserWindow({
     ...conf.bounds,
+    minimizable: false, // 바탕화면 보기(Ctrl+Alt+W)·Win+M에도 위젯은 남게
     minWidth: 220,
     minHeight: 140,
     frame: false,
@@ -434,6 +437,7 @@ function createMealWindow() {
   if (!b || !boundsVisible(b)) b = mealDefaultBounds();
   mealWin = new BrowserWindow({
     ...b,
+    minimizable: false, // 바탕화면 보기(Ctrl+Alt+W)·Win+M에도 위젯은 남게
     minWidth: 220,
     minHeight: 200,
     frame: false,
@@ -531,6 +535,7 @@ function createRosterWindow() {
   }
   rosterWin = new BrowserWindow({
     ...b,
+    minimizable: false, // 바탕화면 보기(Ctrl+Alt+W)·Win+M에도 위젯은 남게
     minWidth: 200,
     minHeight: 200,
     frame: false,
@@ -667,6 +672,7 @@ function createCalWindow() {
   if (!b || !boundsVisible(b)) b = calDefaultBounds();
   calWin = new BrowserWindow({
     ...b,
+    minimizable: false, // 바탕화면 보기(Ctrl+Alt+W)·Win+M에도 위젯은 남게
     minWidth: 200,
     minHeight: 180,
     frame: false,
@@ -1274,6 +1280,10 @@ function buildTrayMenu() {
         },
       },
       { label: '⚙ 설정', click: () => openSettings() },
+      {
+        label: `🖥 바탕화면·위젯 보기${desktopKey ? ` (${desktopKeyLabel()})` : ''}`,
+        click: () => toggleDesktop(),
+      },
       { type: 'separator' },
       {
         label: '🍱 급식',
@@ -1847,6 +1857,36 @@ app.whenReady().then(() => {
   reminders.start(); // 수업·할 일 마감 알림 (20초마다 확인)
   setTimeout(gcalSyncNow, 20 * 1000); // Google 캘린더: 켤 때 한 번, 그다음 5분마다
   setInterval(gcalSyncNow, 5 * 60 * 1000);
+  registerDesktopKey();
+});
+
+// ---------- 🖥 바탕화면·위젯 보기 단축키 ----------
+// 누르면 다른 창을 모두 최소화(위젯은 minimizable:false라 그대로), 다시 누르면 보던 창을 되살림.
+let desktopKey = null;
+function toggleDesktop() {
+  desktopToggle.toggle(() => {
+    // 위젯이 다른 창 뒤에 가려져 있었으면 앞으로 (켜 둔 위젯만)
+    for (const w of [win, mealWin, rosterWin, calWin, ...ttWins.values()])
+      if (w && !w.isDestroyed() && w.isVisible()) w.moveTop();
+  }).catch(() => {});
+}
+function registerDesktopKey() {
+  for (const key of ['Control+Alt+W', 'Control+Alt+Shift+W']) {
+    try {
+      if (globalShortcut.register(key, toggleDesktop)) {
+        desktopKey = key;
+        break;
+      }
+    } catch {}
+  }
+  if (tray) buildTrayMenu(); // 트레이 메뉴에 단축키 표시
+  setTimeout(() => desktopToggle.start(), 5000); // 도우미를 미리 띄워 첫 누름도 바로 반응
+}
+const desktopKeyLabel = () => (desktopKey || '').replace('Control', 'Ctrl').replace(/\+/g, '+');
+
+app.on('will-quit', () => {
+  try { globalShortcut.unregisterAll(); } catch {}
+  desktopToggle.stop();
 });
 
 app.on('before-quit', () => {

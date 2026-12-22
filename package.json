@@ -20,7 +20,8 @@
     "appId": "com.paseo.googletaskswidget",
     "productName": "Google Tasks Widget",
     "asarUnpack": [
-      "src/messenger/*.ps1"
+      "src/messenger/*.ps1",
+      "src/native/*.ps1"
     ],
     "files": [
       "src/**/*",
