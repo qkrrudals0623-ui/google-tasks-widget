@@ -414,6 +414,19 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - 분류된 쪽지(\`mine\`)는 area에 따라 Google Tasks의 영역별 목록(담임·학급 / 수업·교과 / 출결 / 연수 / 공문 / 기타)에 들어갑니다. 그래서 **area가 곧 목록**입니다. \`기타\`는 마지막 수단이니, 위 영역 중 하나에라도 해당하면 \`기타\`로 하지 마세요. (예: 생활기록부·학부모·진학 → 담임, 수행평가·시험·보강 → 수업, 체험학습·결석 → 출결)
 - 제목 앞 \`[공지]\` 같은 표시는 위젯이 action_required로 붙입니다. **title에 대괄호 표시(\`[담임]\`, \`[생기부]\` 등)를 넣지 마세요.**
 
+## notes 작성 규칙 (할 일의 세부 내용 — 한눈에 읽히게)
+- 첫 줄: \`보낸이: 부서 이름\` (모르면 생략). 그다음 **핵심만 짧은 항목**으로, 한 줄에 하나씩 \`- \`로 시작합니다.
+- 항목은 **최대 6개**, 한 줄 60자 안팎. 문장을 길게 이어 쓰지 말고 일시·장소·대상·제출처·방법·기한처럼 **사실만** 적습니다.
+- 마지막 줄: \`할 일: …\` (내가 할 일과 기한 한 줄). 단순 안내면 생략.
+- 첨부 파일은 \`첨부: 파일명\` 한 줄만.
+- **원문을 그대로 붙여넣지 마세요.** \`원문:\` 같은 부분을 만들지 않습니다. 쪽지 전체를 옮겨 적지 말고 요약만.
+- 좋은 예:
+  보낸이: 교육연구부 홍길동
+  - 연수기간: 2027.1.25.(월)~29.(금) 5일 20시간
+  - 장소: 경남교육연수원
+  - 신청기한: 12.21.(월) 17시, 교데통으로 제출
+  할 일: 희망 시 12/18(금)까지 서식 작성해 회신
+
 ## JSON 형식
 \`\`\`json
 {
@@ -426,7 +439,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
       "relevance": "mine",
       "exclude_reason": null,
       "title": "학생평가 전문가 기본과정 신청서 제출",
-      "notes": "보낸이: 교육연구부 홍길동\\n연수 1.25~29 ...\\n희망 시 서식 작성해 제출",
+      "notes": "보낸이: 교육연구부 홍길동\\n- 연수기간: 1.25~29 (5일)\\n- 서식 작성해 제출\\n할 일: 희망 시 12/18까지 회신",
       "due": "2026-12-18",
       "action_required": true,
       "collected_at": "2026-12-14 13:27:44"
@@ -486,17 +499,41 @@ function prefixOf(it) {
   return '[공지] ' + (area === '연수·필수' ? '[필수] ' : area === '연수·신청' ? '[신청] ' : '');
 }
 
+// 세부 내용을 한눈에 읽히게: 「원문:」 이하는 뺀다, 긴 문장은 문장 단위로 쪼개 `- ` 항목으로, 항목 수·길이 제한.
+const LABEL_RE = /^(보낸이|할 일|첨부|문의|제출|기한|일시|장소|대상)\s*:/;
+function cleanNotes(raw) {
+  let text = String(raw || '').replace(/\r\n/g, '\n');
+  const cut = text.search(/^\s*원문\s*[:：]/m);
+  if (cut >= 0) text = text.slice(0, cut);
+  const out = [];
+  for (let line of text.split('\n')) {
+    line = line.trim();
+    if (!line) continue;
+    if (LABEL_RE.test(line)) { out.push(line); continue; }
+    line = line.replace(/^[-•·▪※*]\s*/, '');
+    // 문장 끝(마침표·다/요/음/함 뒤 공백)에서 나눈다
+    for (const part of line.split(/(?<=[.!?。]|[다요음함임됨])\s+(?=\S)/)) {
+      const p = part.trim();
+      if (p) out.push('- ' + p);
+    }
+  }
+  return out
+    .slice(0, 9)
+    .map((l) => (l.length > 110 ? l.slice(0, 108).trimEnd() + '…' : l))
+    .join('\n');
+}
+
 function toTask(it) {
   let base = String(it.title || '').trim();
   while (TAG_RE.test(base)) base = base.replace(TAG_RE, '');
   const title = prefixOf(it) + (base || '(제목 없음)').slice(0, 200);
-  const t = { title, notes: String(it.notes || '').slice(0, 8000) };
+  const t = { title, notes: cleanNotes(it.notes) };
   if (/^\d{4}-\d{2}-\d{2}$/.test(it.due || '')) t.due = `${it.due}T00:00:00.000Z`;
   return t;
 }
 
 // 새 규칙(rule 2: 기본 목록 한 곳 / rule 3: 영역별 목록)으로 넣은 것만 옮긴다. 더 예전 규칙 항목은 그 자리에 둔다.
-const shouldMove = (prev) => (prev.rule === 2 || prev.rule === 3) && MOVABLE_LISTS.includes(prev.list);
+const shouldMove = (prev) => prev.rule >= 2 && prev.rule <= 4 && MOVABLE_LISTS.includes(prev.list);
 
 // 같은 쪽지를 다시 열어 보면 공백·줄 수만 달라 수집기 id가 바뀐다 → 공백을 뺀 본문으로 같은 쪽지인지 판단
 const normBody = (t) => String(t || '').replace(/\s+/g, '');
@@ -578,7 +615,7 @@ async function sync(dir, api) {
         }
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
-        synced[it.id] = { list, task: t.id, hash: h, rule: 3, ...(fp ? { fp } : {}), ...(key ? { key } : {}) };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 4, ...(fp ? { fp } : {}), ...(key ? { key } : {}) };
         if (fp) fpOwner[fp] = it.id;
         if (key) keyOwner[key] = it.id;
         added++;
@@ -597,15 +634,18 @@ async function sync(dir, api) {
         const lid = await ensure(list);
         const t = await api.addTask(lid, toTask(it));
         await api.deleteTask(oldLid, prev.task).catch(() => {});
-        synced[it.id] = { list, task: t.id, hash: h, rule: 3, ...(prev.fp ? { fp: prev.fp } : {}), ...(prev.key ? { key: prev.key } : {}) };
+        synced[it.id] = { list, task: t.id, hash: h, rule: 4, ...(prev.fp ? { fp: prev.fp } : {}), ...(prev.key ? { key: prev.key } : {}) };
         moved++;
-      } else if (prev.rule === 2 || (prev.hash && prev.hash !== h)) {
-        // 내용이 바뀌었거나, 예전 제목 표시([영역] 말머리)를 새 표시로 고침
+      } else if (prev.rule === 2 || prev.rule === 3 || (prev.hash && prev.hash !== h)) {
+        // 내용이 바뀌었거나, 예전 형식(제목 말머리·세부 내용)을 새 형식으로 고침. 예전 형식은 실제로 다를 때만 수정한다.
         const t = toTask(it);
-        await api.updateTask(oldLid, prev.task, { title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
+        const old = prev.rule === 2 || prev.rule === 3;
+        if (!old || cur.title !== t.title || (cur.notes || '') !== t.notes) {
+          await api.updateTask(oldLid, prev.task, { title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
+          updated++;
+        }
         prev.hash = h;
-        if (prev.rule === 2) prev.rule = 3;
-        updated++;
+        if (old) prev.rule = 4;
       } else if (!prev.hash) {
         prev.hash = h; // 예전 기록: 지금 내용을 기준으로 삼음
       }
@@ -621,5 +661,5 @@ module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS, cleanOld, messagesSignature,
   findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
   installClaude, installRunning, openLogin, cliLoggedIn, clearCliCache,
-  _test: { listOf, areaOf, toTask, shouldMove, hashOf, appxInfo, titleKey, readBodyFingerprints },
+  _test: { listOf, areaOf, cleanNotes, toTask, shouldMove, hashOf, appxInfo, titleKey, readBodyFingerprints },
 };
