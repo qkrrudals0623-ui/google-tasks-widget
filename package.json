@@ -1,7 +1,7 @@
 {
   "name": "google-tasks-widget",
   "productName": "Google Tasks Widget",
-  "version": "1.22.0",
+  "version": "1.22.1",
   "description": "학교 위젯 — 할 일(Google Tasks)·시간표·급식·학사일정·명렬표 데스크톱 위젯",
   "main": "src/main.js",
   "private": true,
