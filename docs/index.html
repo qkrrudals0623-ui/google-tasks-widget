@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>학교 위젯 (School Widget) — 교사를 위한 바탕화면 위젯</title>
+<meta name="description" content="할 일(Google Tasks)·시간표·급식·학사일정·명렬표를 바탕화면 위젯으로 보여 주는 교사용 Windows 프로그램" />
+<style>
+  :root { color-scheme: light dark; --fg:#202124; --muted:#5f6368; --bg:#fff; --card:#f5f6f8; --accent:#1a73e8; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ececec; --muted:#a5a5a5; --bg:#1e1e1e; --card:#2a2a2a; --accent:#8ab4f8; } }
+  body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif; color:var(--fg); background:var(--bg); line-height:1.7; }
+  main { max-width:760px; margin:0 auto; padding:40px 20px 60px; }
+  h1 { font-size:32px; margin:0 0 6px; } h2 { font-size:20px; margin:36px 0 10px; }
+  .lead { color:var(--muted); font-size:17px; margin:0 0 24px; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; padding:12px 22px; border-radius:10px; text-decoration:none; font-weight:700; }
+  @media (prefers-color-scheme: dark) { .btn { color:#1e1e1e; } }
+  ul { padding-left:20px; } li { margin:4px 0; }
+  .card { background:var(--card); border-radius:12px; padding:14px 18px; margin:12px 0; }
+  a { color:var(--accent); } footer { margin-top:48px; color:var(--muted); font-size:14px; }
+  .en { color:var(--muted); font-size:15px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>학교 위젯 <span style="font-weight:500;color:var(--muted)">School Widget</span></h1>
+  <p class="lead">교사를 위한 Windows 바탕화면 위젯 — 할 일, 시간표, 급식, 학사일정, 명렬표를 한 화면에.</p>
+  <p><a class="btn" href="https://github.com/qkrrudals0623-ui/google-tasks-widget/releases/latest">Windows용 설치 파일 받기</a></p>
+
+  <h2>무엇을 하나요?</h2>
+  <ul>
+    <li><b>✓ 할 일</b> — 내 Google 계정의 Google Tasks 할 일을 보고, 추가·수정·완료·삭제합니다. 마감일·D-day와 마감 알림을 지원합니다.</li>
+    <li><b>📅 시간표</b> — 컴시간 알리미 데이터 또는 직접 입력한 시간표를 보여 주고, 수업 시작 전 알림을 보냅니다.</li>
+    <li><b>🍱 급식 · 🗓 학사일정</b> — 나이스(NEIS) 공개 데이터로 오늘 급식과 학교 일정을 보여 줍니다.</li>
+    <li><b>🗓 내 일정</b> — 내 일정을 관리하고, 원하면 내 Google 캘린더(기본 캘린더)와 서로 맞춥니다. (선택)</li>
+    <li><b>📋 명렬표</b> — 우리 반 명단으로 출석을 체크합니다. 명단은 내 PC에만 저장됩니다.</li>
+  </ul>
+
+  <h2>개인정보는 어떻게 다루나요?</h2>
+  <div class="card">
+    이 프로그램에는 <b>개발자 서버가 없습니다.</b> Google에서 받은 할 일·일정은 내 PC와 내 Google 계정 사이에서만 오가며,
+    개발자를 포함한 누구에게도 전송·공유·판매되지 않습니다. 자세한 내용은
+    <a href="privacy.html"><b>개인정보처리방침</b></a>을 확인해 주세요.
+  </div>
+
+  <h2>처음 쓰는 방법</h2>
+  <ol>
+    <li>위 버튼으로 설치 파일을 받아 실행합니다.</li>
+    <li>처음 실행 안내에서 학교를 고르고, <b>Google로 로그인</b>해 할 일·캘린더 권한을 허용합니다.</li>
+    <li>쓸 위젯을 고르면 화면 오른쪽에 나란히 놓아 줍니다.</li>
+  </ol>
+
+  <h2>문의</h2>
+  <p>오류 신고와 건의는 <a href="https://github.com/qkrrudals0623-ui/google-tasks-widget/issues">GitHub 이슈</a>로 남겨 주세요. 소스 코드는 <a href="https://github.com/qkrrudals0623-ui/google-tasks-widget">GitHub</a>에 공개되어 있습니다.</p>
+
+  <h2 lang="en">About (English)</h2>
+  <p class="en" lang="en">
+    <b>School Widget</b> is a free Windows desktop app for teachers. It shows your Google Tasks, a class timetable, the school lunch menu
+    and school calendar (from the Korean NEIS open data service), and a class roster as small desktop widgets.
+    It uses the Google Tasks API and (optionally) the Google Calendar API, only on behalf of the signed-in user and only to show and edit
+    that user's own tasks and events. All data stays on the user's PC and in the user's own Google account; the app has no developer-operated server.
+    See the <a href="privacy.html">Privacy Policy</a>.
+  </p>
+
+  <footer>© 2026 우라늄 (Uranium) · <a href="privacy.html">개인정보처리방침 / Privacy Policy</a></footer>
+</main>
+</body>
+</html>

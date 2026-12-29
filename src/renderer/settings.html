@@ -77,6 +77,18 @@
         <div class="wp-desc">Google Tasks의 할 일을 보여 주는 메인 위젯이에요.</div>
       </div>
       <div class="group">
+        <div class="head">할 일 저장 위치</div>
+        <div class="seg" id="taskSourceSeg">
+          <button data-src="google" type="button">Google Tasks</button>
+          <button data-src="local" type="button">이 PC에만 저장</button>
+        </div>
+        <div class="muted help">
+          <b>Google Tasks</b>: 구글 로그인이 필요하고, 휴대폰·웹의 구글 할 일과 같아져요.<br />
+          <b>이 PC에만 저장</b>: 로그인 없이 쓰고, 할 일은 이 PC에만 있어요(쪽지 정리도 여기에 들어가요).
+          두 곳의 할 일은 따로 보관되며 서로 옮겨지지 않아요.
+        </div>
+      </div>
+      <div class="group">
         <div class="head">Google 계정</div>
         <div class="row static">
           <span id="taskAccount" class="muted"></span>
@@ -221,6 +233,11 @@
           <button data-view="day" type="button">일</button>
           <button data-view="week" type="button">주</button>
           <button data-view="month" type="button">월</button>
+        </div>
+        <div class="head" style="margin-top:12px">한 주의 시작 (월간·주간)</div>
+        <div class="seg" id="calWeekSeg">
+          <button data-ws="mon" type="button">월요일부터</button>
+          <button data-ws="sun" type="button">일요일부터</button>
         </div>
       </div>
           <div class="group">
@@ -380,7 +397,7 @@
       <div class="group">
         <div class="head">백업 · 다른 PC로 옮기기</div>
         <div class="row static">
-          <span class="muted">설정·명렬표·내 시간표·수업 시간·내 일정</span>
+          <span class="muted">설정·명렬표·내 시간표·수업 시간·내 일정·(이 PC에만 저장한) 할 일</span>
           <span class="right btns">
             <button id="btnBackupExport" class="link" type="button">💾 백업 파일 만들기</button>
             <button id="btnBackupImport" class="link" type="button">📂 불러오기</button>

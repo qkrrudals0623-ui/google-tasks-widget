@@ -28,15 +28,16 @@ const DEFAULT_LIST = '기타';
 const OLD_LIST_AREA = { '메신저 쪽지': '기타', '들어야 할 연수': '연수·필수', '연수 안내': '연수·신청', '공문': '공문' };
 
 // AI가 '기타'로 둔(또는 영역을 안 쓴) 쪽지는 제목·내용의 낱말로 한 번 더 나눈다. 우선순위는 프롬프트와 같음: 연수 → 출결 → 담임 → 수업 → 공문
+// 낱말이 분명한 것만 (장소 이름 「…연수원」, 「학급」처럼 흔한 말은 제외). 제목과 내용 첫머리만 본다.
 const REFINE = [
-  ['연수·신청', /연수/],
+  ['연수·신청', /연수(?!원)/],
   ['출결', /출결|결석|지각|조퇴|체험\s*학습|출석\s*인정|질병\s*결/],
-  ['담임', /생활기록부|생기부|학생부|담임|학부모|진학|가정통신|학급/],
-  ['수업', /수업|수행\s*평가|지필|출제|교과|보강|교환\s*수업|시간표/],
-  ['공문', /공문|문서\s*번호|회신/],
+  ['담임', /생활기록부|생기부|학생부|담임|학부모|진학|가정통신/],
+  ['수업', /수업|수행\s*평가|지필\s*평가|보강|교환\s*수업|시간표\s*변경/],
+  ['공문', /공문|문서\s*번호/],
 ];
 function refineArea(it) {
-  const text = String(it.title || '') + ' ' + String(it.notes || '').slice(0, 150);
+  const text = String(it.title || '') + ' ' + String(it.notes || '').slice(0, 60);
   for (const [area, re] of REFINE) if (re.test(text)) return area;
   return '기타';
 }
@@ -270,7 +271,10 @@ function messagesSignature(dir) {
 // 아직 분류하지 않은 쪽지는 오래돼도 남긴다. 중복 수집 방지 기록(seen_hashes.txt)은 그대로라 다시 모이지 않는다.
 function cleanOld(dir, days = 30) {
   const known = new Set();
-  try { for (const k of Object.keys(readJson(path.join(dir, 'synced.json'), {}))) known.add(k); } catch {}
+  // Google용·이 PC용 기록 어느 쪽에든 있으면 분류가 끝난 쪽지
+  for (const name of ['synced.json', 'synced-local.json']) {
+    try { for (const k of Object.keys(readJson(path.join(dir, name), {}))) known.add(k); } catch {}
+  }
   try {
     const sdir = path.join(dir, 'summary');
     for (const n of fs.readdirSync(sdir).filter((x) => /\.json$/i.test(x))) {
@@ -400,6 +404,7 @@ ${me}${tt ? `\n\n### 내 시간표\n${tt}` : ''}
 - 전체 공지·단체 쪽지와 할 일이 없는 단순 업무 안내(급식 변경, 시설 점검, 결과 보고 등)는 \`chat\`이 **아닙니다**. \`mine\`으로 분류하고 \`action_required\`만 false로 합니다. 기한이 이미 지난 안내도 \`mine\`으로 그대로 넣습니다.
 - **다시 열어 본 쪽지**: id가 달라도 본문이 같은 쪽지(공백·줄바꿈만 다름)는 내가 같은 쪽지를 한 번 더 열어 본 것입니다. 이미 항목이 있으면 새로 만들지 말고 \`chat\`, \`exclude_reason\`에 "중복"이라고 적습니다. (위젯도 본문이 같으면 자동으로 걸러 냅니다)
 - **반복 쪽지**: 이미 분류한 쪽지와 제목·내용이 거의 같은 쪽지(같은 안내를 다시 보낸 것)는 새로 항목을 만들지 말고 \`chat\`, \`exclude_reason\`에 "중복"이라고 적습니다. 기한이나 내용이 **바뀐** 경우에만 기존 항목을 고칩니다.
+- **내가 쓴 글**: 머리줄의 창이름이 \`[쪽지 보내기]\`인 항목은 받은 쪽지가 아니라 내가 쓰고 있는(보내는) 쪽지입니다. 항상 \`chat\`, \`exclude_reason\`에 "내가 쓴 글"이라고 적습니다. (답장 원문이 들어 있어도 새 항목을 만들지 않습니다.)
 - \`not_me\`·\`chat\`이면 \`exclude_reason\`에 근거 한 줄. 이 두 가지는 위젯이 Google Tasks에 넣지 않습니다.
 
 ## 영역 (area) — 일곱 중 하나
@@ -509,10 +514,16 @@ function cleanNotes(raw) {
   for (let line of text.split('\n')) {
     line = line.trim();
     if (!line) continue;
-    if (LABEL_RE.test(line)) { out.push(line); continue; }
+    // 문장 끝(마침표·다/요/음/함 뒤 공백)에서 나눈다. 「보낸이: …」 같은 머리말 줄은 첫 문장만 머리말로 두고 나머지는 항목으로.
+    const SENT = /(?<=[.!?。]|[다요음함임됨])\s+(?=\S)/;
+    if (LABEL_RE.test(line)) {
+      const [first, ...rest] = line.split(SENT);
+      out.push(first.trim());
+      for (const p of rest) if (p.trim()) out.push('- ' + p.trim());
+      continue;
+    }
     line = line.replace(/^[-•·▪※*]\s*/, '');
-    // 문장 끝(마침표·다/요/음/함 뒤 공백)에서 나눈다
-    for (const part of line.split(/(?<=[.!?。]|[다요음함임됨])\s+(?=\S)/)) {
+    for (const part of line.split(SENT)) {
       const p = part.trim();
       if (p) out.push('- ' + p);
     }
@@ -522,6 +533,9 @@ function cleanNotes(raw) {
     .map((l) => (l.length > 110 ? l.slice(0, 108).trimEnd() + '…' : l))
     .join('\n');
 }
+
+// 줄바꿈·앞뒤 공백 차이는 무시하고 같은 글인지
+const sameText = (x, y) => String(x || '').replace(/\r\n/g, '\n').trim() === String(y || '').replace(/\r\n/g, '\n').trim();
 
 function toTask(it) {
   let base = String(it.title || '').trim();
@@ -539,6 +553,12 @@ const shouldMove = (prev) => prev.rule >= 2 && prev.rule <= 4 && MOVABLE_LISTS.i
 const normBody = (t) => String(t || '').replace(/\s+/g, '');
 function readBodyFingerprints(dir) {
   const out = {};
+  for (const [id, b] of Object.entries(readBodies(dir))) out[id] = b.fp;
+  return out;
+}
+// id → { fp: 공백 뺀 본문 지문, text: 공백 뺀 본문 }
+function readBodies(dir) {
+  const out = {};
   let names = [];
   try { names = fs.readdirSync(dir).filter((n) => /^messages_\d{6}\.txt$/.test(n)); } catch {}
   for (const n of names) {
@@ -548,17 +568,31 @@ function readBodyFingerprints(dir) {
       const nl = part.indexOf('\n');
       const id = (part.slice(0, nl < 0 ? undefined : nl).match(/id=([0-9a-f]{12})/) || [])[1];
       const body = normBody(part.slice(nl + 1));
-      if (id && body.length >= 10) out[id] = crypto.createHash('sha1').update(body).digest('hex').slice(0, 16);
+      if (id && body.length >= 10) out[id] = { fp: crypto.createHash('sha1').update(body).digest('hex').slice(0, 16), text: body.slice(0, 6000) };
     }
   }
   return out;
+}
+// 두 본문이 얼마나 비슷한지 0~1 (3글자 조각이 겹치는 비율)
+function similarity(a, b) {
+  const grams = (t) => {
+    const s = new Set();
+    for (let i = 0; i + 3 <= t.length; i++) s.add(t.slice(i, i + 3));
+    return s;
+  };
+  const A = grams(a), B = grams(b);
+  if (!A.size || !B.size) return 0;
+  let both = 0;
+  for (const g of A) if (B.has(g)) both++;
+  return both / (A.size + B.size - both);
 }
 // 제목·기한이 같은 반복 쪽지 판별용 (대괄호 표시·공백·기호 무시)
 const titleKey = (it) =>
   String(it.title || '').replace(/^(\s*\[[^\]\n]{1,8}\])+/, '').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase() + '|' + (it.due || '');
 
 let syncing = false;
-async function sync(dir, api) {
+// opts.syncedName: 중복·이동 기록 파일 이름 (할 일 저장 위치마다 따로: Google = synced.json, 이 PC = synced-local.json)
+async function sync(dir, api, opts = {}) {
   if (syncing) return { skipped: true };
   syncing = true;
   try {
@@ -568,7 +602,7 @@ async function sync(dir, api) {
       const j = readJson(f, null);
       if (j && Array.isArray(j.items)) items.push(...j.items.filter((x) => x && x.id));
     }
-    const syncedFile = path.join(dir, 'synced.json');
+    const syncedFile = path.join(dir, /^[\w.-]+\.json$/.test(opts.syncedName || '') ? opts.syncedName : 'synced.json');
     const synced = readJson(syncedFile, {});
     // 예전 형식 { id: taskId } → { id: { list, task } }
     for (const [k, v] of Object.entries(synced)) if (typeof v === 'string') synced[k] = { list: DEFAULT_LIST, task: v };
@@ -586,7 +620,15 @@ async function sync(dir, api) {
 
     let added = 0, updated = 0, moved = 0, excluded = 0;
     // 같은 쪽지(본문) · 같은 제목·기한의 반복 쪽지는 처음 것만 넣는다. 이미 넣은 것은 synced.json에 기록돼 있어 다음 실행에도 막힌다.
-    const bodyFp = readBodyFingerprints(dir);
+    const bodies = readBodies(dir); // id → { fp, text }
+    const bodyFp = Object.fromEntries(Object.entries(bodies).map(([id, b]) => [id, b.fp]));
+    // 제목·기한이 같을 뿐인 서로 다른 쪽지(예: 반마다 보낸 같은 제목의 안내)를 중복으로 잘못 거르지 않게,
+    // 본문이 비슷한지도 확인한다. 본문이 남아 있지 않으면(정리됨) 기한이 있을 때만 제목·기한만으로 판단한다.
+    const sameMessage = (it, ownerId) => {
+      const a = bodies[it.id]?.text, b = bodies[ownerId]?.text;
+      if (a && b) return similarity(a, b) >= (it.due ? 0.5 : 0.8);
+      return !!it.due;
+    };
     const fpOwner = {}; // 본문 지문 → 처음 넣은 쪽지 id
     const keyOwner = {}; // 제목·기한 → 처음 넣은 쪽지 id
     const byId = new Map(items.map((x) => [x.id, x]));
@@ -607,7 +649,7 @@ async function sync(dir, api) {
         if (isSkipped(it)) { excluded++; continue; }
         const fp = bodyFp[it.id];
         const key = it.title ? titleKey(it) : '';
-        const owner = (fp && fpOwner[fp]) || (key && keyOwner[key]) || null;
+        const owner = (fp && fpOwner[fp]) || (key && keyOwner[key] && sameMessage(it, keyOwner[key]) ? keyOwner[key] : null);
         if (owner && owner !== it.id) {
           synced[it.id] = { dup: owner, at: new Date().toISOString() }; // 다시 열어 본 쪽지 — 할 일을 또 만들지 않음
           excluded++;
@@ -632,7 +674,10 @@ async function sync(dir, api) {
       // 새 규칙으로 넣은 할 일끼리만 옮긴다 (기본 목록 한 곳에 넣던 예전 항목 → 영역 목록). 더 예전 규칙으로 들어간 할 일은 그 자리에 둔다.
       if (prev.list !== list && shouldMove(prev)) {
         const lid = await ensure(list);
-        const t = await api.addTask(lid, toTask(it));
+        const nt = toTask(it);
+        // 예전 형식(rule 2·3)에서 사용자가 직접 고친 메모는 새 할 일로 가져간다
+        if (prev.rule <= 3 && cur.notes && !sameText(cur.notes, it.notes) && !sameText(cur.notes, nt.notes)) nt.notes = cur.notes;
+        const t = await api.addTask(lid, nt);
         await api.deleteTask(oldLid, prev.task).catch(() => {});
         synced[it.id] = { list, task: t.id, hash: h, rule: 4, ...(prev.fp ? { fp: prev.fp } : {}), ...(prev.key ? { key: prev.key } : {}) };
         moved++;
@@ -640,7 +685,17 @@ async function sync(dir, api) {
         // 내용이 바뀌었거나, 예전 형식(제목 말머리·세부 내용)을 새 형식으로 고침. 예전 형식은 실제로 다를 때만 수정한다.
         const t = toTask(it);
         const old = prev.rule === 2 || prev.rule === 3;
-        if (!old || cur.title !== t.title || (cur.notes || '') !== t.notes) {
+        if (old) {
+          // 예전 형식 → 새 형식. 사용자가 직접 고친 제목·메모는 건드리지 않는다:
+          //  · 제목은 위젯이 붙인 [말머리]가 아직 그대로일 때만, · 메모는 AI가 쓴 원래 내용 그대로일 때만 바꾼다.
+          const patch = {};
+          if (cur.title !== t.title && /^\s*\[[^\]\n]{1,8}\]/.test(cur.title || '')) patch.title = t.title;
+          if (!sameText(cur.notes, t.notes) && sameText(cur.notes, it.notes)) patch.notes = t.notes;
+          if (Object.keys(patch).length) {
+            await api.updateTask(oldLid, prev.task, patch);
+            updated++;
+          }
+        } else {
           await api.updateTask(oldLid, prev.task, { title: t.title, notes: t.notes, ...(t.due ? { due: t.due } : {}) });
           updated++;
         }
@@ -661,5 +716,5 @@ module.exports = {
   startCollector, stopCollector, collectorRunning, collectedCount, buildPrompt, sync, LISTS, cleanOld, messagesSignature,
   findCli, runAI, stopAI, aiRunning, messagesSignature, cliStatus, verifyCli, setCustomCli,
   installClaude, installRunning, openLogin, cliLoggedIn, clearCliCache,
-  _test: { listOf, areaOf, cleanNotes, toTask, shouldMove, hashOf, appxInfo, titleKey, readBodyFingerprints },
+  _test: { listOf, areaOf, cleanNotes, similarity, toTask, shouldMove, hashOf, appxInfo, titleKey, readBodyFingerprints },
 };

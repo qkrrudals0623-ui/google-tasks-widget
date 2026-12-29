@@ -11,7 +11,7 @@ function unlinkEvent(e) {
   return rest;
 }
 
-function makeBackup({ settings, roster, events, version }) {
+function makeBackup({ settings, roster, events, localTasks, version }) {
   const s = clone(settings) || {};
   for (const k of ['lastSeenVersion', 'notifySent', 'gcal', 'setupDone']) delete s[k];
   if (s.messenger) {
@@ -24,6 +24,8 @@ function makeBackup({ settings, roster, events, version }) {
     createdAt: new Date().toISOString(),
     settings: s,
     roster: clone(roster),
+    // 「이 PC에만 저장」 모드의 할 일 (그 모드에서는 이 PC의 파일이 유일한 사본)
+    localTasks: localTasks && Array.isArray(localTasks.lists) ? clone(localTasks) : null,
     calendarEvents: (Array.isArray(events) ? events : [])
       .filter((e) => e && !e.deleted && e.origin !== 'google')
       .map(unlinkEvent),
@@ -41,6 +43,7 @@ function readBackup(json) {
   return {
     settings: s,
     roster: json.roster && typeof json.roster === 'object' ? clone(json.roster) : null,
+    localTasks: json.localTasks && Array.isArray(json.localTasks.lists) && json.localTasks.tasks ? clone(json.localTasks) : null,
     events: Array.isArray(json.calendarEvents)
       ? json.calendarEvents.filter((e) => e && typeof e === 'object' && !e.deleted && e.origin !== 'google').map(unlinkEvent)
       : null,

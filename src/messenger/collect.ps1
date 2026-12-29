@@ -70,6 +70,10 @@ while ($true) {
   if ($proc) {
     foreach ($v in [MsgGrab]::Views([uint32]$proc.Id)) {
       try {
+        # 받은 쪽지를 보는 창만 모은다: 통합메시지함, 쪽지 받기(중요쪽지 받기 포함).
+        # 「쪽지 보내기」(작성창)는 내가 쓰는 글이라 모으지 않는다 — 쓰는 동안 내용이 계속 바뀌어 같은 글이 여러 번 저장되고 답장 원문도 딸려 왔음
+        $winTitle = [MsgGrab]::Title($v[0])
+        if (($winTitle -notlike '*통합메시지함*') -and ($winTitle -notlike '*쪽지 받기*')) { continue }
         $doc = [MsgGrab]::Doc($v[1])
         if (-not $doc) { continue }
         $text = $doc.body.innerText

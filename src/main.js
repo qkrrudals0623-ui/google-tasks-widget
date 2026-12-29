@@ -2,7 +2,12 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, nativeTheme, scree
 const fs = require('fs');
 const path = require('path');
 const auth = require('./auth');
-const api = require('./tasksApi');
+const googleApi = require('./tasksApi');
+const localApi = require('./localTasks');
+// 할 일 저장 위치: 'google'(Google Tasks, 로그인 필요) | 'local'(이 PC에만 저장, 로그인 없이) — 같은 함수 모양이라 어느 쪽이든 아래 코드는 그대로
+const taskIsLocal = () => settings.taskSource === 'local';
+const api = new Proxy({}, { get: (_t, k) => (...a) => (taskIsLocal() ? localApi : googleApi)[k](...a) });
+const tasksReady = () => taskIsLocal() || auth.isLoggedIn();
 const comcigan = require('./comcigan');
 const neis = require('./neisApi');
 const messenger = require('./messenger');
@@ -25,6 +30,7 @@ let tray = null;
 
 // ---------- settings ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+const localTasksFile = () => path.join(app.getPath('userData'), 'local-tasks.json');
 const defaults = {
   bounds: null,
   listId: null,
@@ -47,6 +53,7 @@ const defaults = {
   taskNotify: null, // 할 일 마감 알림 { morning, morningAt, before, lead } — reminders.js
   notifySent: null, // 오늘 이미 보낸 알림 { date, keys } (같은 알림을 두 번 보내지 않게)
   gcal: null, // Google 캘린더 연동 { enabled, last: { at, ok, error?, stats? } }
+  taskSource: 'google', // 할 일 저장 위치: 'google' | 'local'(로그인 없이 이 PC에만)
   setupDone: false, // 처음 설치 안내(학교 → 로그인 → 위젯 고르기)를 마쳤는지. 예전부터 쓰던 사용자는 loadSettings가 true로 둠
 };
 
@@ -99,7 +106,7 @@ function loadSettings() {
   if (!settings.meal) settings.meal = importOldMealSettings();
   settings.meal = { ...mealDefaults, ...settings.meal };
   settings.roster = { open: false, bounds: null, ...settings.roster };
-  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', dday: true, ddayAuto: true, ...settings.calendar };
+  settings.calendar = { open: false, bounds: null, view: 'month', showNeis: true, monthStyle: 'text', dday: true, ddayAuto: true, weekStart: 'mon', ...settings.calendar };
   settings.bell = bellLib.normBell(settings.bell);
   settings.taskNotify = normTaskNotify(settings.taskNotify);
   settings.gcal = { enabled: false, last: null, ...settings.gcal };
@@ -748,6 +755,7 @@ const calSettingsView = () => ({
   monthStyle: settings.calendar.monthStyle,
   dday: settings.calendar.dday,
   ddayAuto: settings.calendar.ddayAuto,
+  weekStart: settings.calendar.weekStart === 'sun' ? 'sun' : 'mon',
   gcal: gcalView(),
 });
 
@@ -936,7 +944,7 @@ const reminders = createReminders({
   lessonAt,
   hasTimetable: hasLessonSource,
   isHoliday: isSchoolHoliday,
-  loggedIn: () => auth.isLoggedIn(),
+  loggedIn: () => tasksReady(),
   fetchAllTasks,
   openTasks: showTasksWindow,
   openTimetable: showTimetableWindows,
@@ -944,7 +952,7 @@ const reminders = createReminders({
 
 // ---------- 백업 (설정·명렬표·내 일정 → 파일 하나, PC를 바꿀 때) ----------
 function backupNow() {
-  return backup.makeBackup({ settings, roster: loadRoster(), events: loadCalEvents(), version: app.getVersion() });
+  return backup.makeBackup({ settings, roster: loadRoster(), events: loadCalEvents(), localTasks: readJsonSafe(localTasksFile()), version: app.getVersion() });
 }
 async function backupExport() {
   const { dialog } = require('electron');
@@ -997,6 +1005,7 @@ async function backupImport() {
   writeJsonSafe(settingsFile(), s);
   loadSettings();
   if (data.roster) saveRoster(data.roster);
+  if (data.localTasks) writeJsonSafe(localTasksFile(), data.localTasks); // 다시 시작하면서 읽음
   if (data.events) {
     calEvents = data.events;
     saveCalEvents();
@@ -1160,6 +1169,7 @@ function setupState() {
     school: settings.meal.school ? { name: settings.meal.school.name, office: settings.meal.school.office || '' } : null,
     hasCredentials: !!auth.loadCredentials(),
     loggedIn: auth.isLoggedIn(),
+    taskSource: taskIsLocal() ? 'local' : 'google',
     widgets: { meal: settings.meal.open, calendar: settings.calendar.open, roster: settings.roster.open, timetable: ttOn() },
   };
 }
@@ -1490,11 +1500,24 @@ const wrap = (fn) => async (_e, ...args) => {
 
 function registerIpc() {
   ipcMain.handle('status', wrap(async () => ({
-    hasCredentials: !!auth.loadCredentials(),
+    // 이 PC에만 저장하는 모드는 credentials.json도 로그인도 필요 없음
+    hasCredentials: taskIsLocal() || !!auth.loadCredentials(),
     credentialPaths: auth.credentialCandidates(),
-    loggedIn: auth.isLoggedIn(),
+    loggedIn: tasksReady(),
+    taskSource: taskIsLocal() ? 'local' : 'google',
     settings,
   })));
+  // 할 일 저장 위치 바꾸기 (두 곳의 할 일은 따로 보관되고 서로 옮겨지지 않음)
+  ipcMain.handle('set-task-source', wrap(async (src) => {
+    if (!['google', 'local'].includes(src) || settings.taskSource === src) return;
+    settings.taskSource = src;
+    settings.listId = null; // 목록 번호가 서로 다르므로 처음 목록부터
+    saveSettings();
+    buildTrayMenu();
+    win?.webContents.send('auth-changed');
+    settingsSend('auth-changed');
+    if (settings.messenger.enabled) setTimeout(syncMessenger, 2000);
+  }));
   ipcMain.handle('login', wrap(async () => {
     await auth.login({ calendar: !!settings.gcal?.enabled }); // 캘린더를 연동 중이면 캘린더 권한도 함께
     buildTrayMenu();
@@ -1508,6 +1531,16 @@ function registerIpc() {
     }
   }));
   ipcMain.handle('lists', wrap(() => api.listTaskLists()));
+  // 목록(탭)마다 남은 할 일 수와 기한이 지난 수 — 위젯 위쪽 탭의 동그라미 숫자
+  ipcMain.handle('list-counts', wrap(async () => {
+    const today = ymdStr(new Date());
+    const out = {};
+    await Promise.all((await api.listTaskLists()).map(async (l) => {
+      const ts = await api.listTasks(l.id, false);
+      out[l.id] = { n: ts.length, late: ts.filter((t) => t.due && String(t.due).slice(0, 10) < today).length };
+    }));
+    return out;
+  }));
   ipcMain.handle('tasks', wrap((listId, showCompleted) => api.listTasks(listId, showCompleted)));
   ipcMain.handle('add', wrap((listId, task) => api.addTask(listId, task)));
   ipcMain.handle('list-add', wrap((title) => api.addTaskList(String(title || '').trim().slice(0, 255))));
@@ -1602,9 +1635,10 @@ function registerIpc() {
     } else if (key === 'showNeis') settings.calendar.showNeis = !!value;
     else if (key === 'monthStyle' && ['text', 'line'].includes(value)) settings.calendar.monthStyle = value;
     else if (key === 'dday' || key === 'ddayAuto') settings.calendar[key] = !!value;
+    else if (key === 'weekStart' && ['mon', 'sun'].includes(value)) settings.calendar.weekStart = value; // 한 주의 시작 요일
     else return;
     saveSettings();
-    if (key === 'dday' || key === 'ddayAuto') {
+    if (key === 'dday' || key === 'ddayAuto' || key === 'weekStart') {
       sendToCal('cal-settings-changed', calSettingsView());
       settingsSend('cal-settings-changed', calSettingsView());
     }
@@ -1850,7 +1884,7 @@ function msgState() {
     running: messenger.collectorRunning(),
     count: messenger.collectedCount(msgDir()),
     last: m.last,
-    loggedIn: auth.isLoggedIn(),
+    loggedIn: tasksReady(),
     aiAuto: m.aiAuto,
     autoClean: m.autoClean,
     cleanLast: m.cleanLast,
@@ -1886,9 +1920,10 @@ async function runMessengerAI(manual = false) {
 }
 
 async function syncMessenger() {
-  if (!settings.messenger.enabled || !auth.isLoggedIn()) return;
+  if (!settings.messenger.enabled || !tasksReady()) return;
   try {
-    const r = await messenger.sync(msgDir(), api);
+    // 저장 위치마다 따로 기록해서, 위치를 바꿔도 쪽지 할 일이 새 곳에 처음부터 정리됨
+    const r = await messenger.sync(msgDir(), api, { syncedName: taskIsLocal() ? 'synced-local.json' : 'synced.json' });
     if (r.skipped) return;
     settings.messenger.last = r;
     if (r.added || r.updated || r.moved) win?.webContents.send('refresh');
@@ -1953,6 +1988,7 @@ app.whenReady().then(() => {
   // 설치 프로그램이 만든 시작 메뉴 바로 가기의 앱 ID(package.json build.appId)와 같아야 Windows 알림이 뜬다
   app.setAppUserModelId('com.paseo.googletaskswidget');
   loadSettings();
+  localApi.init({ read: () => readJsonSafe(localTasksFile()), write: (o) => writeJsonSafe(localTasksFile(), o) });
   registerIpc();
   nativeTheme.themeSource = settings.theme;
   nativeTheme.on('updated', () => settings.theme === 'system' && broadcastTheme());

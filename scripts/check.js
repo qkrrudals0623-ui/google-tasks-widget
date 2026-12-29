@@ -42,6 +42,15 @@ for (const [js, html] of Object.entries(pairs)) {
   }
 }
 
+// 3) 자동 시험 (가상 데이터): 쪽지 동기화, 이 PC에만 저장하는 할 일
+for (const t of ['test-messenger.js', 'test-local-tasks.js']) {
+  try {
+    execFileSync(process.execPath, [path.join(root, 'scripts', t)], { stdio: 'inherit' });
+  } catch {
+    failed++;
+  }
+}
+
 if (failed) {
   console.error(`\n점검 실패 ${failed}건 — 배포를 멈춥니다.`);
   process.exit(1);

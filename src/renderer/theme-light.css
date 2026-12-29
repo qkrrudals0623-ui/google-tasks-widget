@@ -209,3 +209,10 @@ html[data-theme="light"] {
 html[data-theme="light"] .modal { background: rgba(0, 0, 0, 0.25); }
 html[data-theme="light"] .modal-box input[type="date"] { color-scheme: light; }
 html[data-theme="light"] .ctx li.danger { color: #d93025; }
+
+/* 목록(탭) 줄 */
+html[data-theme="light"] .ltab { color: #5f6368; border-color: rgba(0, 0, 0, 0.14); }
+html[data-theme="light"] .ltab:hover { background: rgba(0, 0, 0, 0.06); color: #202124; }
+html[data-theme="light"] .ltab.on { background: rgba(26, 115, 232, 0.14); color: #202124; border-color: rgba(26, 115, 232, 0.4); }
+html[data-theme="light"] .badge { background: rgba(0, 0, 0, 0.12); color: #202124; }
+html[data-theme="light"] .badge.late { background: #d93025; color: #fff; }

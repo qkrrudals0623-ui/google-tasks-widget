@@ -30,7 +30,15 @@ const short = (s) => { const d = parse(s); return `${d.getMonth() + 1}/${d.getDa
 const longDate = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`;
 const timeText = (t) => (t?.start ? t.start + (t.end ? '~' + t.end : '') : ''); // "14:00~15:00"
 const isWeekend = (d) => d.getDay() === 0 || d.getDay() === 6;
-const weekStart = (d) => addDays(d, -((d.getDay() + 6) % 7)); // 주는 월요일부터
+// 한 주의 시작: 설정(weekStart)에 따라 월요일(기본) 또는 일요일부터
+const weekStart = (d) => addDays(d, state.settings?.weekStart === 'sun' ? -d.getDay() : -((d.getDay() + 6) % 7));
+// 요일 머리줄 (월~일 또는 일~토 순서로 다시 그림)
+function renderWeekdays() {
+  const order = state.settings?.weekStart === 'sun' ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
+  for (const box of document.querySelectorAll('.weekdays')) {
+    box.replaceChildren(...order.map((i) => el('span', i === 6 ? 'sat' : i === 0 ? 'sun' : '', WD[i])));
+  }
+}
 const WD_FULL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 
 function el(tag, cls, text) {
@@ -211,7 +219,7 @@ function onItemClick(it, day) {
   };
 }
 
-// 한 주(월~일) 줄. mode = 'text'(일정 글자) | 'line'(색 줄), withTime = 시간 일정 앞에 "14:00" 붙이기(주간)
+// 한 주(월~일 또는 일~토) 줄. mode = 'text'(일정 글자) | 'line'(색 줄), withTime = 시간 일정 앞에 "14:00" 붙이기(주간)
 function weekRow(ws, mode, lanes, curMonth, showAll = false, withTime = false) {
   const wsS = ymd(ws), weS = ymd(addDays(ws, 6));
   const row = el('div', 'week mode-' + mode);
@@ -628,6 +636,10 @@ $('btnSchool').onclick = openSchoolPicker;
 window.cal.onSettingsChanged((s) => {
   state.settings.dday = s.dday;
   state.settings.ddayAuto = s.ddayAuto;
+  if (s.weekStart && s.weekStart !== state.settings.weekStart) {
+    state.settings.weekStart = s.weekStart; // 설정 창에서 「일요일부터」를 바꿈
+    renderWeekdays();
+  }
   if (s.gcal) renderGcal(s.gcal);
   if (state.settings.school?.schoolCode !== s.school?.schoolCode) return useSchool(s.school);
   if (calVisible() && !editorOpen()) show();
@@ -653,11 +665,18 @@ $('btnMenu').onclick = (e) => {
   $('optNeis').checked = state.settings.showNeis;
   $('optMonthText').checked = state.settings.monthStyle !== 'line';
   $('optDday').checked = state.settings.dday !== false;
+  $('optWeekSun').checked = state.settings.weekStart === 'sun';
   $('menu').classList.toggle('hidden');
 };
 $('optDday').onchange = (e) => {
   state.settings.dday = e.target.checked;
   window.cal.setSetting('dday', state.settings.dday);
+  show();
+};
+$('optWeekSun').onchange = (e) => {
+  state.settings.weekStart = e.target.checked ? 'sun' : 'mon';
+  window.cal.setSetting('weekStart', state.settings.weekStart);
+  renderWeekdays();
   show();
 };
 $('btnGSync').onclick = () => {
@@ -714,6 +733,7 @@ window.addEventListener('resize', () => {
 async function init() {
   const r = await window.cal.settings();
   state.settings = { view: 'month', showNeis: true, ...(r.data || {}) };
+  renderWeekdays();
   renderPin(state.settings.alwaysOnTop);
   renderSchoolName();
   showView('viewCal');

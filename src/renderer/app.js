@@ -17,6 +17,8 @@ function showView(name) {
   $('listSelect').classList.toggle('hidden', name !== 'viewTasks');
   $('btnLists').classList.toggle('hidden', name !== 'viewTasks');
   $('btnCompleted').classList.toggle('hidden', name !== 'viewTasks');
+  if (name === 'viewTasks') renderListTabs();
+  else $('listTabs').classList.add('hidden');
 }
 
 let statusTimer;
@@ -202,6 +204,7 @@ function render() {
     $('btnShowHidden').textContent = `숨긴 항목 보기 (${hiddenCount})`;
   }
   $('btnCompleted').classList.toggle('on', state.showCompleted);
+  renderListTabs(); // 추가·완료하면 탭의 동그라미 숫자도 바로 바뀜
 }
 
 function renderLists() {
@@ -215,7 +218,79 @@ function renderLists() {
     })
   );
   sel.value = state.listId;
+  renderListTabs();
 }
+
+// ---------- 목록(탭) 줄 + 동그라미 숫자 ----------
+// 지금 보는 목록은 화면의 할 일에서 바로 세고(추가·완료하면 곧바로 바뀜), 다른 목록은 1분에 한 번 받아 옴
+let counts = {}; // listId -> { n, late }
+let countsAt = 0;
+const pendingOf = (tasks) => tasks.filter((t) => t.status !== 'completed');
+const todayStr = () => {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+};
+function countOf(l) {
+  if (l.id === state.listId && state.tasks.length) {
+    const p = pendingOf(state.tasks);
+    const today = todayStr();
+    return { n: p.length, late: p.filter((t) => t.due && String(t.due).slice(0, 10) < today).length };
+  }
+  return counts[l.id] || { n: 0, late: 0 };
+}
+function renderListTabs() {
+  const box = $('listTabs');
+  if (state.lists.length < 2 || $('viewTasks').classList.contains('hidden')) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  const keepScroll = box.scrollLeft; // 새로 그려도 사용자가 옆으로 넘겨 둔 자리를 유지
+  box.replaceChildren(
+    ...state.lists.map((l) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ltab' + (l.id === state.listId ? ' on' : '');
+      b.dataset.id = l.id;
+      b.title = l.title;
+      const name = document.createElement('span');
+      name.textContent = l.title;
+      b.append(name);
+      const c = countOf(l);
+      if (c.n > 0) {
+        const badge = document.createElement('span');
+        badge.className = 'badge' + (c.late ? ' late' : '');
+        badge.textContent = c.n > 99 ? '99+' : String(c.n);
+        badge.title = c.late ? `남은 ${c.n}개 · 기한 지남 ${c.late}개` : `남은 ${c.n}개`;
+        b.append(badge);
+      }
+      return b;
+    })
+  );
+  if (box.dataset.shown !== String(state.listId)) {
+    box.dataset.shown = String(state.listId); // 보는 목록이 바뀐 때만 그 탭이 보이게 이동
+    box.querySelector('.ltab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  } else box.scrollLeft = keepScroll;
+}
+async function refreshCounts(force = false) {
+  if (state.lists.length < 2) return;
+  if (!force && Date.now() - countsAt < 60 * 1000) return;
+  countsAt = Date.now();
+  const r = await window.gt.listCounts().catch(() => null);
+  if (r?.ok) {
+    counts = r.data;
+    renderListTabs();
+  }
+}
+$('listTabs').onclick = (e) => {
+  const id = e.target.closest('.ltab')?.dataset.id;
+  if (id && id !== state.listId) switchList(id);
+};
+$('listTabs').addEventListener('wheel', (e) => {
+  if (!e.deltaY) return;
+  e.currentTarget.scrollLeft += e.deltaY; // 마우스 휠로 옆으로 넘기기
+  e.preventDefault();
+}, { passive: false });
 
 // ---------- cache (창이 뜨자마자 마지막 목록을 먼저 보여 주기) ----------
 const CACHE_KEY = 'tasksCache';
@@ -317,6 +392,7 @@ async function refreshAll(quiet = false) {
       renderLists();
     }
     await loadTasks();
+    refreshCounts(!quiet); // 다른 목록의 개수도 (조용한 새로고침은 1분에 한 번만)
     retryCount = 0;
     lastSync = Date.now();
     setStatus(showProgress ? '동기화됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '');
@@ -702,13 +778,16 @@ $('btnLists').onclick = (e) => {
   ]);
 };
 
-$('listSelect').onchange = async (e) => {
-  state.listId = e.target.value;
+async function switchList(id) {
+  state.listId = id;
+  $('listSelect').value = id;
   window.gt.setSetting('listId', state.listId);
   state.tasks = cachedTasks(state.listId) || []; // 저장해 둔 것 먼저 보여 주고 새로 받기
   render();
+  renderListTabs();
   await loadTasks().catch(() => {});
-};
+}
+$('listSelect').onchange = (e) => switchList(e.target.value);
 
 $('btnCompleted').onclick = async () => {
   state.showCompleted = !state.showCompleted;
@@ -786,6 +865,9 @@ $('btnLogin').onclick = async () => {
   }
 };
 
+// 로그인 없이 이 PC에만 저장해서 쓰기 (main이 바꾼 뒤 auth-changed를 보내 화면이 다시 시작됨)
+for (const id of ['btnLocal', 'btnLocalSetup']) $(id).onclick = () => window.gt.setTaskSource('local');
+
 window.gt.onRefresh(() => refreshAll(true)); // 쪽지 동기화·트레이 새로고침·절전 해제
 window.gt.onAuthChanged(() => init());
 
@@ -799,6 +881,14 @@ async function init() {
   state.showCompleted = s.settings.showCompleted;
   state.clearedAt = s.settings.clearedAt || {};
   state.sort = s.settings.taskSort === 'manual' ? 'manual' : 'due';
+  // 할 일 저장 위치(Google ↔ 이 PC)가 바뀌었으면 저장해 둔 목록·할 일은 버림 (서로 다른 곳의 것이라)
+  if (localStorage.getItem('tasksSource') !== (s.taskSource || 'google')) {
+    localStorage.removeItem(CACHE_KEY);
+    state.lists = [];
+    state.tasks = [];
+    lastSync = 0;
+    localStorage.setItem('tasksSource', s.taskSource || 'google');
+  }
   renderSort();
   renderPin(s.settings.alwaysOnTop);
 

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>개인정보처리방침 · Privacy Policy — 학교 위젯 (School Widget)</title>
+<style>
+  :root { color-scheme: light dark; --fg:#202124; --muted:#5f6368; --bg:#fff; --card:#f5f6f8; --accent:#1a73e8; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ececec; --muted:#a5a5a5; --bg:#1e1e1e; --card:#2a2a2a; --accent:#8ab4f8; } }
+  body { margin:0; font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif; color:var(--fg); background:var(--bg); line-height:1.75; }
+  main { max-width:800px; margin:0 auto; padding:36px 20px 60px; }
+  h1 { font-size:28px; margin:0 0 4px; } h2 { font-size:19px; margin:30px 0 8px; } h3 { font-size:16px; margin:18px 0 6px; }
+  .muted { color:var(--muted); } a { color:var(--accent); }
+  table { border-collapse:collapse; width:100%; margin:10px 0; font-size:15px; }
+  th, td { border:1px solid rgba(128,128,128,.35); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--card); }
+  .card { background:var(--card); border-radius:12px; padding:14px 18px; margin:14px 0; }
+  hr { border:0; border-top:1px solid rgba(128,128,128,.35); margin:40px 0; }
+  code { background:var(--card); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html">← 학교 위젯 홈</a></p>
+
+<h1>개인정보처리방침</h1>
+<p class="muted">학교 위젯 (School Widget) · 시행일 2026-12-23 · 개발자: 우라늄 (Uranium)</p>
+
+<div class="card"><b>한 줄 요약</b> — 이 프로그램은 개발자 서버가 없습니다. Google에서 받은 할 일·일정은 내 PC와 내 Google 계정 사이에서만 오가고,
+개발자를 포함해 누구에게도 전송·공유·판매되지 않습니다. 광고나 사용 통계 수집도 없습니다.</div>
+
+<h2>1. 요청하는 Google 권한과 사용 목적</h2>
+<table>
+  <tr><th>권한</th><th>사용 목적</th></tr>
+  <tr><td><code>.../auth/tasks</code><br />Google Tasks 보기·편집</td>
+      <td>로그인한 사용자 본인의 할 일 목록과 할 일을 위젯에 표시하고, 사용자가 위젯에서 요청할 때 할 일을 추가·수정·완료·삭제·목록 이동합니다.
+          (선택 기능인 「쪽지 → 할 일」을 켠 경우에만, 분류된 쪽지 요약을 할 일로 추가합니다.)</td></tr>
+  <tr><td><code>.../auth/calendar.events</code><br />Google 캘린더 일정 보기·편집<br /><span class="muted">(선택 — 「구글 캘린더 연결」을 눌렀을 때만 요청)</span></td>
+      <td>사용자가 「구글 캘린더 연결」을 켠 경우에만, 위젯의 「내 일정」과 사용자의 <b>기본 캘린더</b> 일정을 서로 맞춥니다(한 달 전~6개월 뒤).
+          다른 캘린더에는 접근하지 않습니다. 연결을 끊으면 동기화가 멈춥니다.</td></tr>
+</table>
+<p>이름·이메일 등 프로필 정보는 요청하지 않습니다.</p>
+
+<h2>2. 데이터가 저장·전송되는 곳</h2>
+<ul>
+  <li><b>사용자의 PC</b> — 로그인 토큰은 Windows 보호 기능(Electron <code>safeStorage</code>)으로 <b>암호화</b>되어 PC에만 저장됩니다.
+      설정, 명렬표, 할 일 목록 사본(빠른 표시용), 내 일정은 PC의 앱 데이터 폴더(<code>%APPDATA%\Google Tasks Widget</code>)에 저장됩니다.</li>
+  <li><b>사용자의 Google 계정</b> — 프로그램은 Google 서버(<code>tasks.googleapis.com</code>, <code>www.googleapis.com/calendar</code>, <code>oauth2.googleapis.com</code>)와 직접 통신합니다.</li>
+  <li><b>개발자</b> — 개발자가 운영하는 서버·데이터베이스는 <b>없습니다</b>. 개발자는 사용자의 Google 데이터, 토큰, 명단, 쪽지에 접근할 수 없습니다.</li>
+</ul>
+
+<h2>3. 그 밖의 외부 통신</h2>
+<table>
+  <tr><th>대상</th><th>목적</th><th>전송되는 정보</th></tr>
+  <tr><td>나이스(NEIS) 교육정보 개방 포털<br /><code>open.neis.go.kr</code></td><td>학교 검색, 급식, 학사일정</td><td>검색한 학교 이름, 선택한 학교 코드, 조회 날짜 (개인정보 아님)</td></tr>
+  <tr><td>GitHub<br /><code>github.com</code></td><td>새 버전 확인과 설치 파일 내려받기(자동 업데이트)</td><td>일반적인 HTTPS 요청 정보(IP 주소 등). 사용자 데이터는 전송하지 않음</td></tr>
+</table>
+
+<h2>4. 선택 기능과 개인정보</h2>
+<ul>
+  <li><b>명렬표</b> — 학생 이름·번호는 사용자가 입력한 그대로 <b>이 PC에만</b> 저장되며 어디로도 전송되지 않습니다.
+      백업 파일에는 명단이 포함되므로 안전한 곳에만 보관하세요(Google 로그인 정보와 쪽지 내용은 백업에 들어가지 않습니다).</li>
+  <li><b>쪽지 → 할 일</b> (기본값: 꺼짐, 사용자가 직접 켬) — PC에 설치된 메신저에서 사용자가 <b>열어 본</b> 쪽지를 PC 폴더에 저장합니다.
+      사용자가 직접 설치·로그인한 AI 도구(Claude Code 또는 Codex)를 이 PC에서 실행해 분류하며, 이때 쪽지 내용이 해당 AI 서비스 제공자에게 전송될 수 있습니다
+      (제공자의 정책이 적용됩니다). 분류 결과(제목·요약·기한)만 사용자의 Google Tasks에 추가됩니다. 기능을 끄면 수집이 멈춥니다.</li>
+</ul>
+
+<h2>5. Google 사용자 데이터 정책 준수 (Limited Use)</h2>
+<div class="card">
+  학교 위젯이 Google API로 받은 정보를 사용하고 다른 앱으로 전송하는 것은
+  <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 서비스 사용자 데이터 정책</a>(<b>제한적 사용 요구사항</b> 포함)을 준수합니다.
+  <ul>
+    <li>Google 사용자 데이터는 사용자에게 보이는 기능(할 일·일정 표시와 편집)을 제공하는 목적으로만 사용합니다.</li>
+    <li>제3자에게 전송·판매하지 않으며, 광고·신용 평가·데이터 중개 등에 사용하지 않습니다.</li>
+    <li>사람이 읽지 않습니다. (개발자 서버가 없어 개발자가 데이터를 볼 수 없습니다.)</li>
+    <li>AI 모델의 학습·개선에 사용하지 않습니다.</li>
+  </ul>
+</div>
+
+<h2>6. 보관 기간과 삭제·권한 철회</h2>
+<ul>
+  <li>데이터는 사용자의 PC와 사용자의 Google 계정에만 있으므로 보관 기간은 사용자가 정합니다.</li>
+  <li><b>로그아웃</b> — 트레이 아이콘 메뉴의 「로그아웃」을 누르면 저장된 로그인 토큰이 PC에서 삭제됩니다.</li>
+  <li><b>권한 철회</b> — <a href="https://myaccount.google.com/permissions">Google 계정 &gt; 서드파티 앱 및 서비스</a>에서 「학교 위젯」의 접근 권한을 언제든 삭제할 수 있습니다.</li>
+  <li><b>PC의 데이터 삭제</b> — 프로그램을 제거한 뒤 <code>%APPDATA%\Google Tasks Widget</code> 폴더를 지우면 설정·명렬표·내 일정이 모두 삭제됩니다.</li>
+</ul>
+
+<h2>7. 방침의 변경과 문의</h2>
+<p>방침이 바뀌면 이 페이지에 시행일과 함께 게시합니다. 문의는 <a href="https://github.com/qkrrudals0623-ui/google-tasks-widget/issues">GitHub 이슈</a> 또는 아래 연락처로 해 주세요.</p>
+<p>연락처: <b>[여기에 문의 이메일을 적어 주세요]</b></p>
+
+<hr />
+
+<h1 lang="en">Privacy Policy</h1>
+<p class="muted" lang="en">School Widget (학교 위젯) · Effective 2026-12-23 · Developer: Uranium (우라늄)</p>
+
+<div class="card" lang="en"><b>Summary</b> — School Widget has no developer-operated server. Data from your Google account moves only between your PC and Google.
+It is never sent to, shared with, or sold to the developer or any third party. No ads, no analytics.</div>
+
+<div lang="en">
+<h2>1. Google user data we access and why</h2>
+<table>
+  <tr><th>Scope</th><th>Purpose</th></tr>
+  <tr><td><code>https://www.googleapis.com/auth/tasks</code></td>
+      <td>To display the signed-in user's own task lists and tasks in the widget, and to create, edit, complete, delete and move tasks when the user asks to in the widget.
+          (If the optional "messages → tasks" feature is turned on, summaries of classified messages are added as tasks.)</td></tr>
+  <tr><td><code>https://www.googleapis.com/auth/calendar.events</code> <span class="muted">(optional; requested only when the user clicks "Connect Google Calendar")</span></td>
+      <td>Only if the user turns it on, to two-way sync the widget's "My events" with events on the user's <b>primary calendar</b> (one month back to six months ahead).
+          No other calendars are accessed. Disconnecting stops syncing.</td></tr>
+</table>
+<p>We do not request profile or email information.</p>
+
+<h2>2. Where data is stored and sent</h2>
+<ul>
+  <li><b>User's PC:</b> the sign-in token is encrypted with the operating system's protection (Electron <code>safeStorage</code>) and stored only on the PC. Settings, class roster, a local copy of the task list (for fast display) and user-created events are stored in the app data folder (<code>%APPDATA%\Google Tasks Widget</code>).</li>
+  <li><b>User's Google account:</b> the app talks directly to Google's servers (tasks.googleapis.com, www.googleapis.com/calendar, oauth2.googleapis.com).</li>
+  <li><b>Developer:</b> there is no server or database operated by the developer. The developer cannot access your Google data, tokens, roster or messages.</li>
+</ul>
+
+<h2>3. Other network connections</h2>
+<ul>
+  <li><b>NEIS open data portal (open.neis.go.kr)</b> — school search, lunch menu and school calendar. Sends only the school name searched, the selected school code and the date (no personal information).</li>
+  <li><b>GitHub (github.com)</b> — checking for and downloading app updates. Standard HTTPS request metadata (such as IP address); no user data is sent.</li>
+</ul>
+
+<h2>4. Optional features</h2>
+<ul>
+  <li><b>Class roster:</b> student names and numbers typed by the user are stored only on this PC and are never transmitted.</li>
+  <li><b>Messages → tasks</b> (off by default; the user must turn it on): messages the user has opened in the school messenger installed on the PC are saved to a folder on the PC and classified by an AI command-line tool (Claude Code or Codex) that the user installed and signed in to. Message text may therefore be sent to that AI provider under the provider's own policy. Only the classified result (title, summary, due date) is added to the user's Google Tasks.</li>
+</ul>
+
+<h2>5. Compliance with the Google API Services User Data Policy (Limited Use)</h2>
+<div class="card">
+  School Widget's use and transfer to any other app of information received from Google APIs adheres to the
+  <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.
+  <ul>
+    <li>Google user data is used only to provide the user-facing features (viewing and editing the user's own tasks and events).</li>
+    <li>It is not transferred or sold to third parties, and not used for advertising, credit scoring or data brokering.</li>
+    <li>No human reads it; the developer has no server and cannot see it.</li>
+    <li>It is not used to develop, improve or train AI/ML models.</li>
+  </ul>
+</div>
+
+<h2>6. Retention, deletion and revoking access</h2>
+<ul>
+  <li>Data exists only on the user's PC and in the user's Google account, so the user controls retention.</li>
+  <li><b>Sign out:</b> "Log out" in the tray menu deletes the stored token from the PC.</li>
+  <li><b>Revoke access:</b> at any time in <a href="https://myaccount.google.com/permissions">Google Account › Third-party apps &amp; services</a>.</li>
+  <li><b>Delete local data:</b> uninstall the app and delete <code>%APPDATA%\Google Tasks Widget</code>.</li>
+</ul>
+
+<h2>7. Changes and contact</h2>
+<p>Changes will be posted on this page with a new effective date. Contact: <a href="https://github.com/qkrrudals0623-ui/google-tasks-widget/issues">GitHub Issues</a> or <b>[add a contact email here]</b>.</p>
+</div>
+</main>
+</body>
+</html>

@@ -19,13 +19,18 @@ function render() {
   const s = state;
   if (!s) return;
   $('suSchoolNow').textContent = s.school ? '✅ ' + s.school.name : '';
-  $('suLoginNow').textContent = !s.hasCredentials
-    ? '⚠ credentials.json 파일이 없어요 (README 참고) — 할 일은 나중에 설정해도 돼요'
-    : s.loggedIn ? '✅ 로그인되어 있어요' : '아직 로그인하지 않았어요';
-  $('suLogin').classList.toggle('hidden', !s.hasCredentials || s.loggedIn);
+  const local = s.taskSource === 'local';
+  $('suLoginNow').textContent = local
+    ? '✅ 이 PC에만 저장해요 (로그인 필요 없음)'
+    : !s.hasCredentials
+      ? '⚠ credentials.json 파일이 없어요 (README 참고) — 「로그인 없이 이 PC에만 저장」으로 쓸 수 있어요'
+      : s.loggedIn ? '✅ Google에 로그인되어 있어요' : '아직 정하지 않았어요';
+  $('suLogin').classList.toggle('hidden', !s.hasCredentials || (s.loggedIn && !local));
+  $('suLogin').textContent = local ? 'Google로 바꾸기' : 'Google로 로그인';
+  $('suLocal').classList.toggle('hidden', local);
   $('suBack').classList.toggle('hidden', step === 1);
   $('suNext').textContent =
-    step === 3 ? '끝내기' : step === 1 ? (s.school ? '다음' : '건너뛰기') : s.loggedIn || !s.hasCredentials ? '다음' : '건너뛰기';
+    step === 3 ? '끝내기' : step === 1 ? (s.school ? '다음' : '건너뛰기') : local || s.loggedIn || !s.hasCredentials ? '다음' : '건너뛰기';
 }
 
 function enterStep(n) {
@@ -101,6 +106,7 @@ $('suSchoolForm').onsubmit = async (e) => {
 $('suLogin').onclick = async () => {
   $('suLogin').disabled = true;
   $('suMsg').textContent = '브라우저에서 로그인을 진행해 주세요…';
+  await window.gt.setTaskSource('google'); // 「이 PC에만」을 골랐더라도 Google로 로그인하면 Google 쪽으로
   const r = await window.gt.login();
   $('suLogin').disabled = false;
   $('suMsg').textContent = r.ok ? '' : '⚠ 로그인 실패: ' + r.error;
@@ -109,3 +115,9 @@ $('suLogin').onclick = async () => {
 window.gt.onAuthChanged(refresh);
 
 refresh().then(() => enterStep(1));
+
+// 로그인 없이 이 PC에만 저장
+$('suLocal').onclick = async () => {
+  await window.gt.setTaskSource('local');
+  await refresh();
+};

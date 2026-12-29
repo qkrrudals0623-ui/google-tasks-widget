@@ -201,11 +201,22 @@ async function renderTasksTab() {
   const r = await window.gt.status();
   if (!r.ok) return;
   const s = r.data;
-  $('taskAccount').textContent = !s.hasCredentials
-    ? '⚠ credentials.json 파일이 없어요 (README 참고)'
-    : s.loggedIn ? '✅ Google 계정에 연결되어 있어요' : '로그인이 필요해요';
-  $('btnTaskLogin').classList.toggle('hidden', !s.hasCredentials || s.loggedIn);
+  const local = s.taskSource === 'local';
+  for (const b of $('taskSourceSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.src === (local ? 'local' : 'google'));
+  $('taskAccount').textContent = local
+    ? '이 PC에만 저장 중이에요 — 로그인이 필요 없어요'
+    : !s.hasCredentials
+      ? '⚠ credentials.json 파일이 없어요 (README 참고)'
+      : s.loggedIn ? '✅ Google 계정에 연결되어 있어요' : '로그인이 필요해요';
+  $('btnTaskLogin').classList.toggle('hidden', local || !s.hasCredentials || s.loggedIn);
 }
+$('taskSourceSeg').onclick = async (e) => {
+  const src = e.target.closest('button')?.dataset.src;
+  if (!src) return;
+  await window.gt.setTaskSource(src);
+  setStatus(src === 'local' ? '이 PC에만 저장하도록 바꿨어요' : 'Google Tasks로 바꿨어요 — 로그인이 필요하면 아래 버튼을 눌러 주세요');
+  renderTasksTab();
+};
 $('btnTaskLogin').onclick = async () => {
   $('btnTaskLogin').disabled = true;
   setStatus('브라우저에서 로그인을 진행해 주세요…', true);
@@ -266,6 +277,7 @@ async function renderCalTab() {
   for (const b of $('calViewSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.view === s.view);
   for (const b of $('calStyleSeg').querySelectorAll('button'))
     b.classList.toggle('on', b.dataset.style === (s.monthStyle === 'line' ? 'line' : 'text'));
+  for (const b of $('calWeekSeg').querySelectorAll('button')) b.classList.toggle('on', b.dataset.ws === (s.weekStart === 'sun' ? 'sun' : 'mon'));
   $('optDday').checked = s.dday !== false;
   $('optDdayAuto').checked = s.ddayAuto !== false;
   $('optDdayAuto').disabled = s.dday === false;
@@ -329,6 +341,12 @@ $('calViewSeg').onclick = async (e) => {
   const v = e.target.closest('button')?.dataset.view;
   if (!v) return;
   await window.cal.setSetting('view', v);
+  renderCalTab();
+};
+$('calWeekSeg').onclick = async (e) => {
+  const v = e.target.closest('button')?.dataset.ws;
+  if (!v) return;
+  await window.cal.setSetting('weekStart', v);
   renderCalTab();
 };
 $('calStyleSeg').onclick = async (e) => {
@@ -833,7 +851,7 @@ function renderMsg(s) {
   else if (s.aiLast?.at) lines.push(s.aiLast.ok
     ? `🤖 마지막 분류 ${fmtTime(s.aiLast.at)} ✅`
     : `🤖 분류 실패 (${fmtTime(s.aiLast.at)}): ${s.aiLast.error}`);
-  if (!s.loggedIn) lines.push('⚠ Google 로그인 후에 할 일로 보낼 수 있어요');
+  if (!s.loggedIn) lines.push('⚠ Google 로그인(또는 「이 PC에만 저장」 선택) 후에 할 일로 보낼 수 있어요');
   const l = s.last;
   if (l?.error) lines.push(`⚠ 보내기 실패 (${fmtTime(l.at)}): ${l.error}`);
   else if (l?.at) lines.push(`마지막 보내기 ${fmtTime(l.at)} · 새로 ${l.added} · 수정 ${l.updated + (l.moved || 0)} · 제외 ${l.excluded}`);

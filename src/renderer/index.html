@@ -24,6 +24,9 @@
       </div>
     </header>
 
+    <!-- 목록(탭) 줄: 목록마다 남은 할 일 수를 동그라미 숫자로 (빨강 = 기한 지난 것이 있음) -->
+    <nav id="listTabs" class="listtabs hidden"></nav>
+
     <!-- 설정 필요 -->
     <section id="viewSetup" class="view hidden">
       <h3>설정이 필요합니다</h3>
@@ -31,6 +34,8 @@
       <ul id="credPaths"></ul>
       <p class="muted">자세한 방법은 README.md를 참고하세요.</p>
       <button id="btnRecheck" class="primary">다시 확인</button>
+      <p class="muted">Google 없이 쓰려면?</p>
+      <button id="btnLocalSetup" class="link" type="button">로그인 없이 이 PC에만 저장해서 쓰기</button>
     </section>
 
     <!-- 로그인 -->
@@ -39,6 +44,8 @@
       <p>브라우저에서 Google 로그인 후 권한을 허용해 주세요.</p>
       <button id="btnLogin" class="primary">Google로 로그인</button>
       <p id="loginMsg" class="muted"></p>
+      <p class="muted">로그인하기 싫다면?</p>
+      <button id="btnLocal" class="link" type="button">로그인 없이 이 PC에만 저장해서 쓰기</button>
     </section>
 
     <!-- 할 일 -->

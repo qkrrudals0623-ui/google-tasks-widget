@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('gt', {
   login: () => ipcRenderer.invoke('login'),
   setSetting: (k, v) => ipcRenderer.invoke('set-setting', k, v),
   lists: () => ipcRenderer.invoke('lists'),
+  listCounts: () => ipcRenderer.invoke('list-counts'),
   addList: (title) => ipcRenderer.invoke('list-add', title),
   renameList: (id, title) => ipcRenderer.invoke('list-rename', id, title),
   deleteList: (id) => ipcRenderer.invoke('list-delete', id),
@@ -79,6 +80,7 @@ contextBridge.exposeInMainWorld('gt', {
   openSettings: (tab) => ipcRenderer.invoke('open-settings-window', tab),
   onSettingsTab: (cb) => ipcRenderer.on('settings-tab', (_e, tab) => cb(tab)),
   arrangeWidgets: () => ipcRenderer.invoke('arrange-widgets'), // 켜 둔 위젯을 겹치지 않게 나란히
+  setTaskSource: (src) => ipcRenderer.invoke('set-task-source', src), // 'google' | 'local'(로그인 없이 이 PC에만 저장)
   // 처음 설치 안내
   setupState: () => ipcRenderer.invoke('setup-state'),
   setupFinish: (widgets) => ipcRenderer.invoke('setup-finish', widgets),
