@@ -1,4 +1,4 @@
-# HANDOFF — 학교 위젯 (2026-12-22, v1.22.2 배포)
+# HANDOFF — 학교 위젯 (2026-12-29, v1.23.0 배포)
 
 다음 세션은 이 파일과 `AGENTS.md`(파일 위치표·공용 규칙)를 먼저 읽고, **요청한 작업에 관련된 파일만** 열어 볼 것.
 
@@ -144,7 +144,7 @@ HANDOFF의 "다음 작업"은 「4가지」라고 했지만 실제로는 3가지
 - `synced.json` `rule` 4 = 이 형식. rule 2·3(예전) 항목은 다음 동기화 때 제목·세부 내용이 실제로 다를 때만 한 번 고침(완료한 건 그대로).
 - 확인: cleanNotes 단위 시험(원문 제거·이미 정리된 형식은 그대로), 가짜 API 동기화(두 번째는 변화 없음). **미확인**: 실제 Google Tasks에서 정리된 모양, AI가 새 규칙대로 쓰는지.
 
-## v1.22.3 작업 (2026-12-23, **코드 완료·미커밋·미배포** — changelog "1.22.3" 이미 씀, 배포는 patch)
+## v1.22.3 작업 (2026-12-23) — **v1.23.0에 합쳐 배포됨**
 - 사용자가 걱정 항목 수정 요청 → ① 예전 항목(rule 2·3)을 새 모양으로 바꿀 때 사용자가 직접 고친 메모·제목은 유지(메모는 AI 원문 그대로일 때만, 제목은 위젯 [말머리]가 남아 있을 때만 바꿈, 목록 이동 때도 고친 메모는 새 할 일로 가져감) ② 제목·기한 같은 중복 판정은 본문 유사도(3글자 조각 Jaccard, 기한 있으면 0.5·없으면 0.8)까지 확인, 본문이 없으면 기한 있을 때만 제목·기한으로 판단 ③ REFINE을 좁힘(연수(?!원), 학급·교과·시간표 등 흔한 말 제외, 제목+내용 첫 60자만).
 - 새 자동 시험 `scripts/test-messenger.js`(가상 쪽지·가짜 Tasks, 10항목)를 `scripts/check.js`가 실행 — 실패하면 배포 중단.
 - cleanNotes: 「보낸이:」 같은 머리말 줄에 문장이 이어 있으면 첫 문장만 머리말, 나머지는 `- ` 항목.
@@ -165,7 +165,7 @@ HANDOFF의 "다음 작업"은 「4가지」라고 했지만 실제로는 3가지
 ## 환경 주의 (2026-12-23)
 - C:·G: 여유 공간이 300~500MB까지 줄어든 적 있음 → **파일 쓰기가 ENOSPC로 실패하면 파일이 0바이트로 잘림**(HANDOFF.md가 한 번 잘려 git 커밋본으로 복구함). 큰 임시 폴더(미리보기용 `src/renderer` 복사본은 글꼴 때문에 약 24MB)는 쓰고 바로 지울 것. 쓰기 전에 `Get-PSDrive C` 여유 확인, 실패 후에는 `wc -c`로 잘림 여부 확인. 이때 git이 남긴 0바이트 `.git/index.lock`도 지워야 함.
 
-## v1.23.0 작업 (2026-12-23, **코드 완료·미커밋·미배포** — v1.22.3 내용(쪽지 수정)도 이 버전에 합침, changelog "1.23.0"에 이미 씀, 배포는 minor)
+## v1.23.0 (2026-12-29 배포 — Release Run 35 성공, 설치 파일·latest.yml 확인. 사용자 PC는 업데이트 안 함) — v1.22.3 내용(쪽지 수정)도 포함
 - 사용자 요청: 「구글 로그인 없이 컴퓨터에서 똑같이 쓸 수 있는 할 일 + 쪽지 정리」 → **이 PC에만 저장하는 로컬 모드**. `settings.taskSource`('google'|'local', 기본 google).
 - `src/localTasks.js`: tasksApi.js와 같은 함수·같은 모양(Google Tasks 리소스: id,title,notes,due,status,completed,parent,position,updated) — 저장은 `userData\local-tasks.json`(writeJsonSafe). main.js의 `api`는 Proxy라 `taskSource`에 따라 localApi/googleApi로 위임, 로그인 판단은 `tasksReady()`(local이면 항상 true) — 알림(reminders)·쪽지 동기화(`syncMessenger`)·status IPC가 사용. gcal(구글 캘린더 연동)은 계속 `auth.isLoggedIn()`(Google 전용).
 - 쪽지 정리: `messenger.sync(dir, api, {syncedName})` — Google은 `synced.json`, 로컬은 `synced-local.json`(저장 위치를 바꿔도 새 곳에 처음부터 정리). `cleanOld`는 두 기록 모두 확인. `'@default'`는 로컬에서도 기본 목록 별칭.
